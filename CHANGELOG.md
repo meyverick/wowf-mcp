@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## 0.1.0 - 2026-12-10
+
+### Added
+- MCP server over stdio named `wowf`, exposing 20 read-only tools: 13 game-data domain tools
+  (`wowf_items`, `wowf_appearances`, `wowf_spells`, `wowf_creatures`, `wowf_quests`,
+  `wowf_professions`, `wowf_classes`, `wowf_talents`, `wowf_collectibles`, `wowf_achievements`,
+  `wowf_reputations`, `wowf_journal`, `wowf_media`) driven by a single endpoint catalog with
+  `resource` selectors, plus `wowf_rulesets`, `wowf_auctions`, `wowf_character`, `wowf_guild` and
+  `wowf_account` for rulesets, auction houses, public character and guild profiles, and account
+  collections, and the local utilities `wowf_follow` and `wowf_status`.
+- Dual-mode identity lookups (detail by `id`/`sub_id`, index or search without one) and search
+  passthrough (`name`, `fields`, `order_by`, `page`, `page_size`), with verbatim JSON results and
+  read-only tool annotations on every tool.
+- Configuration from arguments and environment (`--client-id`/`--client-secret` or
+  `BLIZZARD_CLIENT_ID`/`BLIZZARD_CLIENT_SECRET`, arguments winning; optional `--user-token` or
+  `BLIZZARD_USER_TOKEN` for account endpoints; `--region`/`--locale`/`--static-version` or their
+  `BLIZZARD_REGION`/`BLIZZARD_LOCALE`/`BLIZZARD_STATIC_VERSION` equivalents, overridable per call),
+  with `--help` and `--version` available without credentials, and the `cn` region rejected.
+- Blizzard token handling: per-region client-credentials app tokens (Basic auth, cached, renewed
+  60 seconds before expiry, one shared in-flight request, one forced refresh after a 401) and a
+  user token used only for `/profile/user/` account requests, never obtained, refreshed or stored
+  by the server.
+- Upstream resilience: a local governor pacing at 20 requests per second with at most 8 in flight,
+  a bounded 60-second / 500-entry response cache that never stores errors or account responses,
+  bounded retry policy (429 `Retry-After` up to 10 seconds once, 5xx once after 500 ms, 15-second
+  timeout), one stderr telemetry line per attempt, and structured error results with
+  Forever-specific 404 hints. Secrets never appear in results, errors, status output or telemetry.
+- Offline test suite (catalog contract, request-shape, auth, governor, cache, errors and a stdio
+  smoke test spawning the real entrypoint) and a separate live smoke script (`bun run live`)
+  that walks every catalog endpoint and reports per-endpoint verdicts; the first live run against
+  Blizzard is still pending, so live-behaviour claims in the wiki are marked as coming from the
+  reference notes checked 2026-12-01 until that run confirms them.
