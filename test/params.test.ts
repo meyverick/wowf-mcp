@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  argsKindOf,
   CATALOG,
   primaryResource,
   type ResourceEntry,
@@ -46,8 +47,10 @@ function minimalArgs(entry: ResourceEntry): Record<string, unknown> {
 }
 
 describe("defaults and catalog coverage", () => {
-  test("omitting resource selects the primary resource of every tool", () => {
+  test("omitting resource selects the primary resource of every generic tool", () => {
     for (const tool of TOOL_NAMES) {
+      const entry = CATALOG.find((candidate) => candidate.tool === tool);
+      if (entry === undefined || argsKindOf(entry) !== "generic") continue;
       const parsed = expectOk(tool, {});
       expect(parsed.resource, tool).toBe(primaryResource(toolEntry(tool)).resource);
       expect(parsed.region).toBeUndefined();
@@ -55,8 +58,8 @@ describe("defaults and catalog coverage", () => {
     }
   });
 
-  test("minimal valid arguments parse for every catalog resource", () => {
-    for (const tool of CATALOG) {
+  test("minimal valid arguments parse for every generic catalog resource", () => {
+    for (const tool of CATALOG.filter((entry) => argsKindOf(entry) === "generic")) {
       for (const entry of tool.resources) {
         const parsed = expectOk(tool.tool, minimalArgs(entry));
         expect(parsed.resource, `${tool.tool}:${entry.resource}`).toBe(entry.resource);

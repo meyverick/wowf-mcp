@@ -10,6 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import {
+  argsKindOf,
   CATALOG,
   entryPaths,
   type ResourceEntry,
@@ -18,8 +19,10 @@ import {
 } from "../src/catalog.ts";
 import type { Config } from "../src/config.ts";
 import { WowfError } from "../src/errors.ts";
+import { hintFor } from "../src/hints.ts";
 import { createServer, READ_ONLY_ANNOTATIONS } from "../src/server.ts";
-import type { RequestSpec } from "../src/upstream.ts";
+import { type RequestSpec, Upstream } from "../src/upstream.ts";
+import { VERSION } from "../src/version.ts";
 
 function makeConfig(overrides: Partial<Config> = {}): Config {
   return {
@@ -35,6 +38,7 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
 
 class FakeUpstream {
   readonly specs: RequestSpec[] = [];
+  readonly urlCalls: Array<{ href: string; options?: { region?: string; locale?: string } }> = [];
   body: unknown = { ok: true };
   failure: unknown = undefined;
 
@@ -43,10 +47,16 @@ class FakeUpstream {
     if (this.failure !== undefined) throw this.failure;
     return this.body;
   }
+
+  async requestUrl(href: string, options?: { region?: string; locale?: string }): Promise<unknown> {
+    this.urlCalls.push({ href, options });
+    if (this.failure !== undefined) throw this.failure;
+    return this.body;
+  }
 }
 
 async function withClient<T>(
-  fake: FakeUpstream,
+  fake: Pick<Upstream, "request" | "requestUrl">,
   config: Config,
   fn: (client: Client) => Promise<T>,
 ): Promise<T> {
@@ -115,12 +125,36 @@ function expectedPath(entry: ResourceEntry): string {
 }
 
 describe("tools/list", () => {
-  test("lists exactly the 14 catalog tools with read-only annotations", async () => {
+  test("lists exactly the 20 spec tools with read-only annotations", async () => {
     const fake = new FakeUpstream();
     await withClient(fake, makeConfig(), async (client) => {
       const listed = await client.listTools();
-      expect(listed.tools.map((t) => t.name).sort()).toEqual([...TOOL_NAMES].sort());
-      expect(listed.tools).toHaveLength(14);
+      expect(listed.tools.map((t) => t.name).sort()).toEqual(
+        [
+          "wowf_account",
+          "wowf_achievements",
+          "wowf_appearances",
+          "wowf_auctions",
+          "wowf_character",
+          "wowf_classes",
+          "wowf_collectibles",
+          "wowf_creatures",
+          "wowf_follow",
+          "wowf_guild",
+          "wowf_items",
+          "wowf_journal",
+          "wowf_media",
+          "wowf_professions",
+          "wowf_quests",
+          "wowf_reputations",
+          "wowf_rulesets",
+          "wowf_spells",
+          "wowf_status",
+          "wowf_talents",
+        ].sort(),
+      );
+      expect(listed.tools).toHaveLength(20);
+      expect(new Set(listed.tools.map((t) => t.name))).toEqual(new Set(TOOL_NAMES));
       for (const tool of listed.tools) {
         expect(tool.annotations, tool.name).toEqual({ ...READ_ONLY_ANNOTATIONS });
         expect(tool.description, tool.name).toBeTruthy();
@@ -133,7 +167,7 @@ describe("request-shape table (every catalog resource)", () => {
   test("each resource maps to its catalog path, namespace, app auth and hint key", async () => {
     const fake = new FakeUpstream();
     await withClient(fake, makeConfig(), async (client) => {
-      for (const tool of CATALOG) {
+      for (const tool of CATALOG.filter((entry) => argsKindOf(entry) === "generic")) {
         for (const entry of tool.resources) {
           fake.specs.length = 0;
           const outcome = await callTool(client, tool.tool, minimalArgs(entry));
@@ -359,6 +393,323 @@ describe("result wrapping", () => {
       expect(String(error.message)).not.toContain("boom");
       expect(String(error.message)).not.toContain("test-secret-value");
     });
+  });
+});
+
+// --- Wave 5 tools: auctions, character, guild, account, follow, status ---
+
+describe("wowf_auctions", () => {
+  test("every resource maps to its ruleset path (trailing slash on houses), dynamic namespace", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const rows: Array<[Record<string, unknown>, string]> = [
+        [{ ruleset_id: 2 }, "/data/wow/ruleset/2/auctions/"],
+        [{ resource: "houses", ruleset_id: 2 }, "/data/wow/ruleset/2/auctions/"],
+        [{ resource: "auctions", ruleset_id: 2, house_id: 6 }, "/data/wow/ruleset/2/auctions/6"],
+        [
+          { resource: "commodities", ruleset_id: 2, house_id: 6 },
+          "/data/wow/ruleset/2/auctions/6/commodities",
+        ],
+      ];
+      for (const [args, path] of rows) {
+        fake.specs.length = 0;
+        const outcome = await callTool(client, "wowf_auctions", args);
+        expect(outcome.isError, JSON.stringify(args)).toBe(false);
+        expect(fake.specs[0]?.path).toBe(path);
+        expect(fake.specs[0]?.namespace).toBe("dynamic");
+        expect(fake.specs[0]?.auth).toBe("app");
+      }
+    });
+  });
+
+  test("commodities without house_id and missing ruleset_id are validation errors naming the param", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const commodities = await callTool(client, "wowf_auctions", {
+        resource: "commodities",
+        ruleset_id: 2,
+      });
+      expect(commodities.isError).toBe(true);
+      expect(String(expectErrorCode(commodities.text, "validation").message)).toContain("house_id");
+
+      const missingRuleset = await callTool(client, "wowf_auctions", {});
+      expect(missingRuleset.isError).toBe(true);
+      expect(String(expectErrorCode(missingRuleset.text, "validation").message)).toContain(
+        "ruleset_id",
+      );
+      expect(fake.specs).toHaveLength(0);
+    });
+  });
+});
+
+describe("wowf_character", () => {
+  test("every section maps to its suffix under the realmless slug", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const sections = CATALOG.find((t) => t.tool === "wowf_character")?.resources ?? [];
+      expect(sections).toHaveLength(26);
+      for (const entry of sections) {
+        fake.specs.length = 0;
+        const outcome = await callTool(client, "wowf_character", {
+          name: "Anduin",
+          surname: "Wrynn",
+          section: entry.resource,
+        });
+        expect(outcome.isError, entry.resource).toBe(false);
+        expect(fake.specs[0]?.path, entry.resource).toBe(
+          (entry.detailPath ?? "").replace("{slug}", "anduin-wrynn"),
+        );
+        expect(fake.specs[0]?.namespace).toBe("profile");
+        expect(fake.specs[0]?.auth).toBe("app");
+        expect(fake.specs[0]?.hintKey).toBe(`wowf_character:${entry.resource}`);
+      }
+      // Default section is profile.
+      fake.specs.length = 0;
+      await callTool(client, "wowf_character", { name: "Anduin", surname: "Wrynn" });
+      expect(fake.specs[0]?.path).toBe("/profile/wow/character/anduin-wrynn");
+    });
+  });
+
+  test("accented names are percent-encoded; missing surname/name are validation errors", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      await callTool(client, "wowf_character", {
+        name: "Pröudmoore",
+        surname: "Test",
+        section: "equipment",
+      });
+      expect(fake.specs[0]?.path).toBe("/profile/wow/character/pr%C3%B6udmoore-test/equipment");
+
+      fake.specs.length = 0;
+      const noSurname = await callTool(client, "wowf_character", { name: "Anduin" });
+      expect(noSurname.isError).toBe(true);
+      expect(String(expectErrorCode(noSurname.text, "validation").message)).toContain("surname");
+      const noName = await callTool(client, "wowf_character", { surname: "Wrynn" });
+      expect(String(expectErrorCode(noName.text, "validation").message)).toContain("name");
+      expect(fake.specs).toHaveLength(0);
+    });
+  });
+
+  test("no realm parameter exists on the character tool schema", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const listed = await client.listTools();
+      const character = listed.tools.find((t) => t.name === "wowf_character");
+      const properties = (
+        character?.inputSchema as { properties?: Record<string, unknown> } | undefined
+      )?.properties;
+      expect(properties).toBeDefined();
+      expect(Object.keys(properties ?? {})).not.toContain("realm");
+      expect(Object.keys(properties ?? {})).toContain("surname");
+    });
+  });
+
+  test("404 hints for character sections flow through the tool layer", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const cases: Array<[string, string]> = [
+        ["profile", "level 10"],
+        ["hunter_pets", "hunter"],
+        ["media", "lag"],
+      ];
+      for (const [section, substring] of cases) {
+        fake.failure = new WowfError("not_found", "gone", {
+          status: 404,
+          hint: hintFor(`wowf_character:${section}`, 404),
+        });
+        const outcome = await callTool(client, "wowf_character", {
+          name: "Anduin",
+          surname: "Wrynn",
+          section,
+        });
+        expect(outcome.isError, section).toBe(true);
+        const error = expectErrorCode(outcome.text, "not_found");
+        expect(String(error.hint), section).toContain(substring);
+      }
+    });
+  });
+});
+
+describe("wowf_guild", () => {
+  test("sections map under the normalized slug (trim, lowercase, spaces to hyphens)", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const rows: Array<[Record<string, unknown>, string]> = [
+        [{ slug: "  Unbound Legion " }, "/data/wow/guild/unbound-legion"],
+        [{ slug: "Unbound Legion", section: "roster" }, "/data/wow/guild/unbound-legion/roster"],
+        [
+          { slug: "Unbound Legion", section: "activity" },
+          "/data/wow/guild/unbound-legion/activity",
+        ],
+        [
+          { slug: "Unbound Legion", section: "achievements" },
+          "/data/wow/guild/unbound-legion/achievements",
+        ],
+      ];
+      for (const [args, path] of rows) {
+        fake.specs.length = 0;
+        const outcome = await callTool(client, "wowf_guild", args);
+        expect(outcome.isError, JSON.stringify(args)).toBe(false);
+        expect(fake.specs[0]?.path).toBe(path);
+        expect(fake.specs[0]?.namespace).toBe("profile");
+        expect(fake.specs[0]?.hintKey).toMatch(/^wowf_guild:/);
+      }
+    });
+  });
+});
+
+describe("wowf_account", () => {
+  test("every section is user-auth profile namespace at its fixed path", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const sections = CATALOG.find((t) => t.tool === "wowf_account")?.resources ?? [];
+      expect(sections).toHaveLength(7);
+      for (const entry of sections) {
+        fake.specs.length = 0;
+        const outcome = await callTool(client, "wowf_account", { section: entry.resource });
+        expect(outcome.isError, entry.resource).toBe(false);
+        expect(fake.specs[0]?.path).toBe(entry.detailPath);
+        expect(fake.specs[0]?.auth).toBe("user");
+        expect(fake.specs[0]?.namespace).toBe("profile");
+      }
+      fake.specs.length = 0;
+      await callTool(client, "wowf_account", {});
+      expect(fake.specs[0]?.path).toBe("/profile/user/wow");
+    });
+  });
+});
+
+describe("wowf_follow (tool layer passes href and overrides through)", () => {
+  test("href, region and locale reach requestUrl; body returned verbatim", async () => {
+    const fake = new FakeUpstream();
+    fake.body = { followed: true };
+    await withClient(fake, makeConfig(), async (client) => {
+      const href = "https://eu.api.blizzard.com/data/wow/item/19019?namespace=static-forever-eu";
+      const outcome = await callTool(client, "wowf_follow", {
+        href,
+        region: "eu",
+        locale: "fr_FR",
+      });
+      expect(outcome.isError).toBe(false);
+      expect(outcome.text).toBe(JSON.stringify({ followed: true }));
+      expect(fake.urlCalls).toEqual([{ href, options: { region: "eu", locale: "fr_FR" } }]);
+      expect(fake.specs).toHaveLength(0);
+    });
+  });
+});
+
+describe("wowf_status", () => {
+  test("returns the status payload with zero upstream calls and no secret values", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig(), async (client) => {
+      const outcome = await callTool(client, "wowf_status", {});
+      expect(outcome.isError).toBe(false);
+      const payload = JSON.parse(outcome.text) as Record<string, unknown>;
+      expect(payload).toEqual({
+        server: "wowf",
+        version: VERSION,
+        region: "eu",
+        locale: "en_GB",
+        static_version: null,
+        credentials_configured: true,
+        user_token_configured: true,
+        supported_regions: ["us", "eu", "kr", "tw"],
+        unsupported_regions: ["cn"],
+      });
+      for (const secret of ["test-secret-value", "test-client-id", "user-tok-xyz"]) {
+        expect(outcome.text).not.toContain(secret);
+      }
+      expect(fake.specs).toHaveLength(0);
+      expect(fake.urlCalls).toHaveLength(0);
+    });
+  });
+
+  test("without a user token it reports user_token_configured false", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig({ userToken: undefined }), async (client) => {
+      const outcome = await callTool(client, "wowf_status", {});
+      const payload = JSON.parse(outcome.text) as Record<string, unknown>;
+      expect(payload.user_token_configured).toBe(false);
+      expect(payload.credentials_configured).toBe(true);
+    });
+  });
+
+  test("a pinned static version is reported", async () => {
+    const fake = new FakeUpstream();
+    await withClient(fake, makeConfig({ staticVersion: "1.60.1_70399" }), async (client) => {
+      const outcome = await callTool(client, "wowf_status", {});
+      const payload = JSON.parse(outcome.text) as Record<string, unknown>;
+      expect(payload.static_version).toBe("1.60.1_70399");
+    });
+  });
+});
+
+describe("real upstream through the tool layer (account token, follow refusal)", () => {
+  function countingFetch() {
+    const calls: Array<{ url: string; headers: Headers }> = [];
+    let dataCalls = 0;
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, headers: new Headers(init?.headers) });
+      if (url.includes("oauth")) {
+        return Response.json({ access_token: "tok-app-123", expires_in: 3600 });
+      }
+      dataCalls += 1;
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+    return { calls, fetchImpl, dataCalls: () => dataCalls };
+  }
+
+  test("account call uses the user token as bearer and never fetches an app token", async () => {
+    const config = makeConfig();
+    const { calls, fetchImpl } = countingFetch();
+    const upstream = new Upstream(config, {
+      fetch: fetchImpl,
+      sleep: async () => {},
+      stderr: () => {},
+    });
+    await withClient(upstream, config, async (client) => {
+      const outcome = await callTool(client, "wowf_account", { section: "mounts" });
+      expect(outcome.isError).toBe(false);
+    });
+    const oauthCalls = calls.filter((c) => c.url.includes("oauth"));
+    const dataCall = calls.find((c) => c.url.includes("/profile/user/wow/collections/mounts"));
+    expect(oauthCalls).toHaveLength(0);
+    expect(dataCall?.headers.get("Authorization")).toBe("Bearer user-tok-xyz");
+  });
+
+  test("account call without a user token fails user_token_missing with zero fetches", async () => {
+    const config = makeConfig({ userToken: undefined });
+    const { calls, fetchImpl } = countingFetch();
+    const upstream = new Upstream(config, {
+      fetch: fetchImpl,
+      sleep: async () => {},
+      stderr: () => {},
+    });
+    await withClient(upstream, config, async (client) => {
+      const outcome = await callTool(client, "wowf_account", {});
+      expect(outcome.isError).toBe(true);
+      expectErrorCode(outcome.text, "user_token_missing");
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("follow refuses a foreign host through the tool layer with zero fetches", async () => {
+    const config = makeConfig();
+    const { calls, fetchImpl } = countingFetch();
+    const upstream = new Upstream(config, {
+      fetch: fetchImpl,
+      sleep: async () => {},
+      stderr: () => {},
+    });
+    await withClient(upstream, config, async (client) => {
+      const outcome = await callTool(client, "wowf_follow", {
+        href: "https://example.com/data/wow/item/1?namespace=static-forever-eu",
+      });
+      expect(outcome.isError).toBe(true);
+      expectErrorCode(outcome.text, "validation");
+    });
+    expect(calls).toHaveLength(0);
   });
 });
 

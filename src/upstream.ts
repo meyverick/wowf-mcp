@@ -93,6 +93,29 @@ export function effectiveLocale(
   return DEFAULT_LOCALE_BY_REGION[region ?? config.region];
 }
 
+export interface RequestUrlOptions {
+  /** Per-call region override; the href host must match it. */
+  region?: string;
+  /** Per-call locale override; replaces the href's locale parameter. */
+  locale?: string;
+  /** 'tool:selector' key used for Forever-specific 404 hints. */
+  hintKey?: string;
+}
+
+/** A fully resolved request handed to the shared pipeline (execute). */
+interface PlannedRequest {
+  url: string;
+  host: string;
+  path: string;
+  hintKey?: string;
+  region: Region;
+  locale: Locale;
+  namespaceHeader: string;
+  userScoped: boolean;
+  cacheable: boolean;
+  query: Record<string, string | number>;
+}
+
 export class Upstream {
   private readonly config: Config;
   private readonly fetchImpl: typeof fetch;
@@ -146,8 +169,120 @@ export class Upstream {
       params.append(key, String(query[key]));
     }
     const url = `${resolveApiBaseUrl(this.config, region)}${spec.path}?${params.toString()}`;
-    const host = hostOf(url);
-    const cacheable = !userScoped;
+    return this.execute({
+      url,
+      host: hostOf(url),
+      path: spec.path,
+      hintKey: spec.hintKey,
+      region,
+      locale,
+      namespaceHeader,
+      userScoped,
+      cacheable: !userScoped,
+      query,
+    });
+  }
+
+  /**
+   * Follows an absolute Blizzard API href (as returned in earlier
+   * results' `_links`) through the same pipeline as request():
+   * governor, cache rules, one-retry policy, telemetry and errors.
+   * Refuses anything but an https URL on the effective region's API
+   * host with no userinfo or non-standard port, before any fetch, so
+   * bearer tokens cannot be sent to a crafted link. The namespace
+   * header comes from the href's own `namespace` query value (removed
+   * from the query); /profile/user/ paths use the user token.
+   */
+  async requestUrl(href: string, options: RequestUrlOptions = {}): Promise<unknown> {
+    const region = this.resolveRegion({ region: options.region });
+    let url: URL;
+    try {
+      url = new URL(href);
+    } catch {
+      throw new WowfError("validation", "href is not a valid absolute URL.");
+    }
+    if (url.protocol !== "https:") {
+      throw new WowfError(
+        "validation",
+        `href must use https, got "${url.protocol}": refusing to follow it.`,
+      );
+    }
+    if (url.username.length > 0 || url.password.length > 0) {
+      throw new WowfError("validation", "href must not contain userinfo: refusing to follow it.");
+    }
+    if (url.port !== "") {
+      throw new WowfError("validation", "href must not contain a non-standard port.");
+    }
+    const expectedHost = `${region}.api.blizzard.com`;
+    if (url.hostname !== expectedHost) {
+      throw new WowfError(
+        "validation",
+        `href host "${url.hostname}" does not match the ${region} Blizzard API host "${expectedHost}": refusing to follow it.`,
+      );
+    }
+    const namespaceHeader = url.searchParams.get("namespace");
+    if (namespaceHeader === null || namespaceHeader.length === 0) {
+      throw new WowfError(
+        "validation",
+        "href must carry a namespace query parameter (as returned by earlier Blizzard results).",
+      );
+    }
+    url.searchParams.delete("namespace");
+
+    let locale: Locale;
+    if (options.locale !== undefined) {
+      locale = effectiveLocale(this.config, region, options.locale);
+      url.searchParams.set("locale", locale);
+    } else {
+      const hrefLocale = url.searchParams.get("locale");
+      if (hrefLocale !== null) {
+        if (!(LOCALES as readonly string[]).includes(hrefLocale)) {
+          throw new WowfError(
+            "validation",
+            `Unknown locale "${hrefLocale}": supported locales are ${LOCALES.join(", ")}`,
+          );
+        }
+        locale = hrefLocale as Locale;
+      } else {
+        locale = effectiveLocale(this.config, region);
+        url.searchParams.set("locale", locale);
+      }
+    }
+
+    const query: Record<string, string | number> = {};
+    for (const [key, value] of url.searchParams) {
+      query[key] = value;
+    }
+
+    const userScoped = isCacheBypassPath(url.pathname);
+    if (userScoped && this.config.userToken === undefined) {
+      throw new WowfError(
+        "user_token_missing",
+        "No user token configured: set BLIZZARD_USER_TOKEN or pass --user-token " +
+          "to call account endpoints.",
+      );
+    }
+
+    return this.execute({
+      url: url.toString(),
+      host: url.host,
+      path: url.pathname,
+      hintKey: options.hintKey,
+      region,
+      locale,
+      namespaceHeader,
+      userScoped,
+      cacheable: !userScoped,
+      query,
+    });
+  }
+
+  private async execute(planned: PlannedRequest): Promise<unknown> {
+    const spec = planned;
+    const { region, namespaceHeader, url, host } = planned;
+    const configuredUserToken = this.config.userToken;
+    const { userScoped } = planned;
+    const cacheable = planned.cacheable;
     const outcome: CacheOutcome = cacheable ? "miss" : "bypass";
 
     let cacheKey: string | undefined;
@@ -155,14 +290,14 @@ export class Upstream {
       cacheKey = cacheKeyFor({
         region,
         namespaceHeader,
-        locale,
-        path: spec.path,
-        query,
+        locale: planned.locale,
+        path: planned.path,
+        query: planned.query,
       });
       const started = this.clock();
       const hit = this.cache.get(cacheKey);
       if (hit !== undefined) {
-        this.emitTelemetry(spec.path, 200, this.clock() - started, "hit", 1);
+        this.emitTelemetry(planned.path, 200, this.clock() - started, "hit", 1);
         return hit;
       }
     }
@@ -311,8 +446,8 @@ export class Upstream {
     }
   }
 
-  private resolveRegion(spec: RequestSpec): Region {
-    const raw = spec.region?.trim();
+  private resolveRegion(options: { region?: string }): Region {
+    const raw = options.region?.trim();
     const region = (raw === undefined || raw.length === 0 ? this.config.region : raw).toLowerCase();
     if (region === "cn") {
       throw new WowfError(

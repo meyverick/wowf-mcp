@@ -1,14 +1,15 @@
-// Endpoint catalog as data (design D1): every game-data and ruleset
-// resource of the WoW Forever API, grouped by domain tool. Tool
-// registration, zod schemas, descriptions and the contract test are all
-// derived from this table; adding or fixing an endpoint is a data
-// change. Path templates use {id} / {sub_id} placeholders, filled (and
-// percent-encoded) by fillPath. Templates were extracted from
-// references/blizzard-api (src/wow_forever/index.ts exports and the
-// Retail functions they bind) on 2026-12-01 notes; test/fixtures/
-// reference-paths.ts pins the same list as a contract.
+// Endpoint catalog as data (design D1): every game-data, ruleset,
+// auction, character, guild and account resource of the WoW Forever
+// API, grouped by domain tool. Tool registration, zod schemas,
+// descriptions and the contract test are all derived from this table;
+// adding or fixing an endpoint is a data change. Path templates use
+// {id} / {sub_id} / {slug} / {ruleset_id} / {house_id} placeholders,
+// filled (and percent-encoded) by fillPath. Templates were extracted
+// from references/blizzard-api (src/wow_forever/index.ts exports and
+// the Retail functions they bind); test/fixtures/reference-paths.ts
+// pins the same list as a contract.
 
-export type CatalogNamespace = "static" | "dynamic";
+export type CatalogNamespace = "static" | "dynamic" | "profile";
 
 /**
  * Identity a detail lookup needs: none (index/search-only resource),
@@ -29,9 +30,13 @@ export interface ResourceEntry {
   searchPath?: string;
   /** Search kind segment, present exactly when searchPath is. */
   searchKind?: string;
+  /** Bearer choice for the resource; defaults to "app" (account sections use "user"). */
+  auth?: "app" | "user";
 }
 
 export const TOOL_NAMES = [
+  "wowf_status",
+  "wowf_follow",
   "wowf_items",
   "wowf_appearances",
   "wowf_spells",
@@ -46,6 +51,10 @@ export const TOOL_NAMES = [
   "wowf_journal",
   "wowf_media",
   "wowf_rulesets",
+  "wowf_auctions",
+  "wowf_character",
+  "wowf_guild",
+  "wowf_account",
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -53,6 +62,21 @@ export interface ToolEntry {
   tool: ToolName;
   /** Selector values in spec order; the first is the default resource. */
   resources: readonly ResourceEntry[];
+  /** Name of the selector argument: `resource` (default) or `section`. */
+  selectorParam?: "resource" | "section";
+  /**
+   * Argument model deviating from the generic resource/id/search shape
+   * (auctions take ruleset_id/house_id, character takes name+surname,
+   * guild a slug, account sections are token-scoped). Absent = generic.
+   */
+  argsKind?: "auctions" | "character" | "guild" | "account";
+}
+
+export type ArgsKind = "generic" | "auctions" | "character" | "guild" | "account";
+
+/** The argument model of a catalog tool (generic unless declared otherwise). */
+export function argsKindOf(tool: ToolEntry): ArgsKind {
+  return tool.argsKind ?? "generic";
 }
 
 export const CATALOG: readonly ToolEntry[] = [
@@ -507,6 +531,280 @@ export const CATALOG: readonly ToolEntry[] = [
       },
     ],
   },
+  {
+    tool: "wowf_auctions",
+    argsKind: "auctions",
+    resources: [
+      {
+        resource: "houses",
+        namespace: "dynamic",
+        identity: "none",
+        detailPath: "/data/wow/ruleset/{ruleset_id}/auctions/",
+      },
+      {
+        resource: "auctions",
+        namespace: "dynamic",
+        identity: "none",
+        detailPath: "/data/wow/ruleset/{ruleset_id}/auctions/{house_id}",
+      },
+      {
+        resource: "commodities",
+        namespace: "dynamic",
+        identity: "none",
+        detailPath: "/data/wow/ruleset/{ruleset_id}/auctions/{house_id}/commodities",
+      },
+    ],
+  },
+  {
+    tool: "wowf_character",
+    argsKind: "character",
+    selectorParam: "section",
+    resources: [
+      {
+        resource: "profile",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}",
+      },
+      {
+        resource: "status",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/status",
+      },
+      {
+        resource: "achievements",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/achievements",
+      },
+      {
+        resource: "achievement_statistics",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/achievements/statistics",
+      },
+      {
+        resource: "appearance",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/appearance",
+      },
+      {
+        resource: "collections",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/collections",
+      },
+      {
+        resource: "mounts",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/collections/mounts",
+      },
+      {
+        resource: "pets",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/collections/pets",
+      },
+      {
+        resource: "toys",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/collections/toys",
+      },
+      {
+        resource: "heirlooms",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/collections/heirlooms",
+      },
+      {
+        resource: "transmogs",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/collections/transmogs",
+      },
+      {
+        resource: "encounters",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/encounters",
+      },
+      {
+        resource: "dungeons",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/encounters/dungeons",
+      },
+      {
+        resource: "raids",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/encounters/raids",
+      },
+      {
+        resource: "equipment",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/equipment",
+      },
+      {
+        resource: "hunter_pets",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/hunter-pets",
+      },
+      {
+        resource: "media",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/character-media",
+      },
+      {
+        resource: "mythic_keystone",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/mythic-keystone-profile",
+      },
+      {
+        resource: "professions",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/professions",
+      },
+      {
+        resource: "pvp_summary",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/pvp-summary",
+      },
+      {
+        resource: "quests",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/quests",
+      },
+      {
+        resource: "completed_quests",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/quests/completed",
+      },
+      {
+        resource: "reputations",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/reputations",
+      },
+      {
+        resource: "specializations",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/specializations",
+      },
+      {
+        resource: "statistics",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/statistics",
+      },
+      {
+        resource: "titles",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/profile/wow/character/{slug}/titles",
+      },
+    ],
+  },
+  {
+    tool: "wowf_guild",
+    argsKind: "guild",
+    selectorParam: "section",
+    resources: [
+      {
+        resource: "profile",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/data/wow/guild/{slug}",
+      },
+      {
+        resource: "roster",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/data/wow/guild/{slug}/roster",
+      },
+      {
+        resource: "activity",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/data/wow/guild/{slug}/activity",
+      },
+      {
+        resource: "achievements",
+        namespace: "profile",
+        identity: "none",
+        detailPath: "/data/wow/guild/{slug}/achievements",
+      },
+    ],
+  },
+  {
+    tool: "wowf_account",
+    argsKind: "account",
+    selectorParam: "section",
+    resources: [
+      {
+        resource: "summary",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow",
+      },
+      {
+        resource: "collections",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow/collections",
+      },
+      {
+        resource: "heirlooms",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow/collections/heirlooms",
+      },
+      {
+        resource: "mounts",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow/collections/mounts",
+      },
+      {
+        resource: "pets",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow/collections/pets",
+      },
+      {
+        resource: "toys",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow/collections/toys",
+      },
+      {
+        resource: "transmogs",
+        namespace: "profile",
+        identity: "none",
+        auth: "user",
+        detailPath: "/profile/user/wow/collections/transmogs",
+      },
+    ],
+  },
 ];
 
 /** The catalog entry for a tool name. Throws on an unknown tool (internal invariant). */
@@ -545,11 +843,26 @@ export function isSearchable(entry: ResourceEntry): boolean {
 }
 
 /**
- * Fills a path template, percent-encoding each identifier as a single
- * path segment. Callers guarantee the identifiers the template needs.
+ * Fills a path template, percent-encoding each value as a single path
+ * segment. Throws when a placeholder has no value (internal invariant:
+ * validated arguments always supply the identifiers a template needs).
  */
-export function fillPath(template: string, id?: number | string, subId?: number): string {
-  return template.replace(/\{(id|sub_id)\}/g, (_match, name: string) =>
-    encodeURIComponent(String(name === "id" ? id : subId)),
-  );
+export function fillPath(template: string, values: Record<string, string | number> = {}): string {
+  return template.replace(/\{([a-z_]+)\}/g, (_match, name: string) => {
+    const value = values[name];
+    if (value === undefined) {
+      throw new Error(`fillPath: missing value for {${name}} in ${template}`);
+    }
+    return encodeURIComponent(String(value));
+  });
+}
+
+/** Realmless character slug: `{name}-{surname}` lowercased (encoding happens in fillPath). */
+export function characterSlug(name: string, surname: string): string {
+  return `${name}-${surname}`.toLowerCase();
+}
+
+/** Guild name slug: trimmed, lowercased, whitespace runs as single hyphens (encoding in fillPath). */
+export function guildSlug(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, "-");
 }

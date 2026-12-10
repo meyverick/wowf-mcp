@@ -1,12 +1,15 @@
 // Catalog contract: the data table must cover exactly the reference
-// game-data and ruleset/region templates pinned in the fixture — every
-// reference template in exactly one catalog entry, every catalog entry
-// in the fixture. Also pins the spec's tool/selector lists, primaries,
-// namespaces, search kinds and identity kinds.
+// templates pinned in the fixture (game data, rulesets/regions,
+// auctions, guild, character, account) — every reference template in
+// exactly one catalog entry, every catalog entry in the fixture. Also
+// pins the spec's tool/selector lists, primaries, namespaces, search
+// kinds and identity kinds. wowf_follow/wowf_status are local tools
+// with no catalog endpoints.
 
 import { describe, expect, test } from "bun:test";
 
 import {
+  argsKindOf,
   CATALOG,
   entryPaths,
   fillPath,
@@ -50,37 +53,100 @@ const EXPECTED_RESOURCES: Record<ToolName, string[]> = {
   wowf_journal: ["expansion", "instance", "instance_media", "encounter"],
   wowf_media: ["search", "guild_crest", "crest_border", "crest_emblem"],
   wowf_rulesets: ["ruleset", "region"],
+  wowf_auctions: ["houses", "auctions", "commodities"],
+  wowf_character: [
+    "profile",
+    "status",
+    "achievements",
+    "achievement_statistics",
+    "appearance",
+    "collections",
+    "mounts",
+    "pets",
+    "toys",
+    "heirlooms",
+    "transmogs",
+    "encounters",
+    "dungeons",
+    "raids",
+    "equipment",
+    "hunter_pets",
+    "media",
+    "mythic_keystone",
+    "professions",
+    "pvp_summary",
+    "quests",
+    "completed_quests",
+    "reputations",
+    "specializations",
+    "statistics",
+    "titles",
+  ],
+  wowf_guild: ["profile", "roster", "activity", "achievements"],
+  wowf_account: ["summary", "collections", "heirlooms", "mounts", "pets", "toys", "transmogs"],
+  wowf_follow: [],
+  wowf_status: [],
 };
 
 describe("catalog shape", () => {
-  test("exactly the 14 game-data/ruleset tools, in order", () => {
-    expect(CATALOG.map((entry) => entry.tool)).toEqual([...TOOL_NAMES]);
-    expect(TOOL_NAMES).toHaveLength(14);
+  test("exactly the 20 spec tools; the 18 endpoint tools are catalogued", () => {
+    expect([...TOOL_NAMES]).toEqual([
+      "wowf_status",
+      "wowf_follow",
+      "wowf_items",
+      "wowf_appearances",
+      "wowf_spells",
+      "wowf_creatures",
+      "wowf_quests",
+      "wowf_professions",
+      "wowf_classes",
+      "wowf_talents",
+      "wowf_collectibles",
+      "wowf_achievements",
+      "wowf_reputations",
+      "wowf_journal",
+      "wowf_media",
+      "wowf_rulesets",
+      "wowf_auctions",
+      "wowf_character",
+      "wowf_guild",
+      "wowf_account",
+    ]);
+    expect(CATALOG.map((entry) => entry.tool)).toEqual(
+      [...TOOL_NAMES].filter((name) => name !== "wowf_status" && name !== "wowf_follow"),
+    );
+    expect(CATALOG).toHaveLength(18);
   });
 
-  test("every tool's selector values match the spec lists exactly", () => {
-    for (const tool of TOOL_NAMES) {
+  test("every catalogued tool's selector values match the spec lists exactly", () => {
+    for (const tool of CATALOG) {
       expect(
-        toolEntry(tool).resources.map((r) => r.resource),
-        tool,
-      ).toEqual(EXPECTED_RESOURCES[tool]);
+        toolEntry(tool.tool).resources.map((r) => r.resource),
+        tool.tool,
+      ).toEqual(EXPECTED_RESOURCES[tool.tool]);
     }
   });
 
-  test("the primary resource is the first-listed one per tool", () => {
-    for (const tool of TOOL_NAMES) {
-      expect(primaryResource(toolEntry(tool)).resource).toBe(
-        EXPECTED_RESOURCES[tool][0] ?? "<missing>",
+  test("the primary resource is the first-listed one per catalogued tool", () => {
+    for (const tool of CATALOG) {
+      expect(primaryResource(toolEntry(tool.tool)).resource).toBe(
+        EXPECTED_RESOURCES[tool.tool][0] ?? "<missing>",
       );
     }
   });
 
-  test("only wowf_rulesets uses the dynamic namespace", () => {
+  test("only wowf_rulesets and wowf_auctions use the dynamic namespace", () => {
     for (const tool of CATALOG) {
       for (const resource of tool.resources) {
-        expect(resource.namespace, `${tool.tool}:${resource.resource}`).toBe(
-          tool.tool === "wowf_rulesets" ? "dynamic" : "static",
-        );
+        const expected =
+          tool.tool === "wowf_rulesets" || tool.tool === "wowf_auctions"
+            ? "dynamic"
+            : tool.tool === "wowf_character" ||
+                tool.tool === "wowf_guild" ||
+                tool.tool === "wowf_account"
+              ? "profile"
+              : "static";
+        expect(resource.namespace, `${tool.tool}:${resource.resource}`).toBe(expected);
       }
     }
   });
@@ -98,7 +164,7 @@ describe("catalog shape", () => {
         if (entry.identity === "string-id") {
           expect(entry.detailPath, label).toContain("{id}");
         }
-        if (entry.identity === "none") {
+        if (entry.identity === "none" && argsKindOf(tool) === "generic") {
           expect(entry.detailPath, label).toBeUndefined();
         }
         if (isSearchable(entry)) {
@@ -153,6 +219,10 @@ describe("reference contract", () => {
   const fixturePaths: string[] = [
     ...REFERENCE_PATHS.gameData,
     ...REFERENCE_PATHS.rulesetsAndRegions,
+    ...REFERENCE_PATHS.auctions,
+    ...REFERENCE_PATHS.guild,
+    ...REFERENCE_PATHS.character,
+    ...REFERENCE_PATHS.account,
   ];
 
   test("catalog covers every reference template (no missing)", () => {
@@ -171,22 +241,35 @@ describe("reference contract", () => {
     expect(catalogPaths).toHaveLength(fixturePaths.length);
   });
 
-  test("catalog size: 56 resources, 94 path templates", () => {
+  test("catalog size: 18 tools, 96 resources, 134 path templates", () => {
     const resources = CATALOG.reduce((sum, tool) => sum + tool.resources.length, 0);
-    expect(resources).toBe(56);
-    expect(catalogPaths).toHaveLength(94);
-    expect(fixturePaths).toHaveLength(94);
+    expect(resources).toBe(96);
+    expect(catalogPaths).toHaveLength(134);
+    expect(fixturePaths).toHaveLength(134);
+  });
+
+  test("account sections are user-auth and profile-namespace; others default to app", () => {
+    for (const tool of CATALOG) {
+      for (const entry of tool.resources) {
+        if (tool.tool === "wowf_account") {
+          expect(entry.auth, entry.resource).toBe("user");
+        } else {
+          expect(entry.auth, `${tool.tool}:${entry.resource}`).toBeUndefined();
+        }
+      }
+    }
   });
 });
 
 describe("fillPath", () => {
   test("fills and percent-encodes identifiers as single segments", () => {
-    expect(fillPath("/data/wow/item/{id}", 19019)).toBe("/data/wow/item/19019");
-    expect(fillPath("/data/wow/item-class/{id}/item-subclass/{sub_id}", 2, 3)).toBe(
+    expect(fillPath("/data/wow/item/{id}", { id: 19019 })).toBe("/data/wow/item/19019");
+    expect(fillPath("/data/wow/item-class/{id}/item-subclass/{sub_id}", { id: 2, sub_id: 3 })).toBe(
       "/data/wow/item-class/2/item-subclass/3",
     );
-    expect(fillPath("/data/wow/item-appearance/slot/{id}", "a/b c")).toBe(
+    expect(fillPath("/data/wow/item-appearance/slot/{id}", { id: "a/b c" })).toBe(
       "/data/wow/item-appearance/slot/a%2Fb%20c",
     );
+    expect(() => fillPath("/data/wow/item/{id}", {})).toThrow("missing value");
   });
 });

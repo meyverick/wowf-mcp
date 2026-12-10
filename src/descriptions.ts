@@ -81,4 +81,26 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     "Pass `id` for one ruleset or region record; without `id` each returns its index. " +
     "Note the `region` resource lists Blizzard region entries by numeric id, while the optional `region` argument selects which API region to query. " +
     `${REGION_LOCALE} ${VERBATIM}`,
+  wowf_auctions:
+    `Auction houses per ruleset (dynamic namespace). \`resource\` is one of \`houses\`, \`auctions\`, \`commodities\`. ` +
+    "`ruleset_id` is always required; `house_id` is also required for `auctions` and `commodities` (list `houses` first to find one). " +
+    "Known Forever quirk: all rulesets currently share the same auction houses, and some houses are empty. " +
+    `${REGION_LOCALE} ${VERBATIM}`,
+  wowf_character:
+    `A character's public profile by realmless identity. Pass \`name\` and \`surname\` (both required; there is no realm) and an optional \`section\`: \`profile\` (default), \`status\`, \`achievements\`, \`achievement_statistics\`, \`appearance\`, \`collections\`, \`mounts\`, \`pets\`, \`toys\`, \`heirlooms\`, \`transmogs\`, \`encounters\`, \`dungeons\`, \`raids\`, \`equipment\`, \`hunter_pets\`, \`media\`, \`mythic_keystone\`, \`professions\`, \`pvp_summary\`, \`quests\`, \`completed_quests\`, \`reputations\`, \`specializations\`, \`statistics\`, \`titles\`. ` +
+    `Known Forever quirks: characters appear only from level 10 and after a logout, and are hidden when the player disabled 'Community Sites and Apps' in Battle.net privacy settings; \`hunter_pets\` only works for hunters; \`media\` can lag the profile by hours. ${REGION_LOCALE} ${VERBATIM}`,
+  wowf_guild:
+    `A guild's public profile by name slug. Pass \`slug\` (the guild name; it is normalized to lowercase with spaces as hyphens) and an optional \`section\`: \`profile\` (default), \`roster\`, \`activity\`, \`achievements\`. ` +
+    `Known Forever quirk: guilds are looked up by slug alone, with no realm. ${REGION_LOCALE} ${VERBATIM}`,
+  wowf_account:
+    `The connected Battle.net account's Forever collections. Optional \`section\`: \`summary\` (default), \`collections\`, \`heirlooms\`, \`mounts\`, \`pets\`, \`toys\`, \`transmogs\`. ` +
+    "Requires a user token configured via BLIZZARD_USER_TOKEN (or --user-token); user tokens last about a day. " +
+    `Without a user token the call fails with user_token_missing and makes no request. ${REGION_LOCALE} ${VERBATIM}`,
+  wowf_follow:
+    "Follows an `href` link returned in an earlier result. Only https links on the Blizzard API host of the effective region are accepted (the `namespace` carried in the href selects the namespace); anything else is refused before any request, so tokens cannot be sent to a crafted link. " +
+    "Account (`/profile/user/`) links use the configured user token, everything else the app token. " +
+    `${REGION_LOCALE} ${VERBATIM}`,
+  wowf_status:
+    "Reports local server status without contacting Blizzard: server name and version, effective region and locale, pinned static version, and whether credentials and a user token are configured (booleans only, never values). " +
+    `${VERBATIM}`,
 };

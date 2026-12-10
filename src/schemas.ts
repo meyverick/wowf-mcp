@@ -10,12 +10,14 @@
 import { z } from "zod";
 
 import {
+  argsKindOf,
   CATALOG,
   isSearchable,
   primaryResource,
   type ResourceEntry,
   type ToolEntry,
   type ToolName,
+  toolEntry,
 } from "./catalog.ts";
 import { LOCALES, REGIONS } from "./config.ts";
 
@@ -50,6 +52,35 @@ function searchableResources(tool: ToolEntry): string {
   return names.length === 0 ? "none" : names.join(", ");
 }
 
+/** Region/locale validation shared by every tool's arguments. */
+export function validateRegionLocale(
+  args: { region?: unknown; locale?: unknown },
+  addIssue: IssueSink,
+): void {
+  const rawRegion = args.region;
+  if (typeof rawRegion === "string") {
+    const region = rawRegion.trim().toLowerCase();
+    if (region === "cn") {
+      addIssue(
+        "region",
+        `unsupported region "cn": China needs its own API client; supported regions are ${REGIONS.join(", ")}`,
+      );
+    } else if (!(REGIONS as readonly string[]).includes(region)) {
+      addIssue(
+        "region",
+        `unknown region "${rawRegion}": supported regions are ${REGIONS.join(", ")}`,
+      );
+    }
+  }
+  const rawLocale = args.locale;
+  if (typeof rawLocale === "string" && !(LOCALES as readonly string[]).includes(rawLocale.trim())) {
+    addIssue(
+      "locale",
+      `unknown locale "${rawLocale}": supported locales are ${LOCALES.join(", ")}`,
+    );
+  }
+}
+
 /**
  * All catalog-driven cross-field rules for one tool call. Every issue
  * names the offending parameter so the composed validation message
@@ -71,27 +102,7 @@ export function validateToolArgs(args: ToolArgsInput, tool: ToolEntry, addIssue:
     entry = primaryResource(tool);
   }
 
-  if (args.region !== undefined) {
-    const region = args.region.trim().toLowerCase();
-    if (region === "cn") {
-      addIssue(
-        "region",
-        `unsupported region "cn": China needs its own API client; supported regions are ${REGIONS.join(", ")}`,
-      );
-    } else if (!(REGIONS as readonly string[]).includes(region)) {
-      addIssue(
-        "region",
-        `unknown region "${args.region}": supported regions are ${REGIONS.join(", ")}`,
-      );
-    }
-  }
-
-  if (args.locale !== undefined && !(LOCALES as readonly string[]).includes(args.locale.trim())) {
-    addIssue(
-      "locale",
-      `unknown locale "${args.locale}": supported locales are ${LOCALES.join(", ")}`,
-    );
-  }
+  validateRegionLocale(args, addIssue);
 
   const searchParam = firstSearchParam(args);
   const searchable = isSearchable(entry);
@@ -189,16 +200,19 @@ function buildToolSchema(tool: ToolEntry) {
     });
 }
 
-function buildAllSchemas(): Record<ToolName, ReturnType<typeof buildToolSchema>> {
-  const schemas = {} as Record<ToolName, ReturnType<typeof buildToolSchema>>;
+function buildAllSchemas(): Partial<Record<ToolName, ReturnType<typeof buildToolSchema>>> {
+  const schemas: Partial<Record<ToolName, ReturnType<typeof buildToolSchema>>> = {};
   for (const tool of CATALOG) {
-    schemas[tool.tool] = buildToolSchema(tool);
+    if (argsKindOf(tool) === "generic") {
+      schemas[tool.tool] = buildToolSchema(tool);
+    }
   }
   return schemas;
 }
 
-/** The full validation schema per tool (bounds + cross-field rules). */
-export const TOOL_SCHEMAS: Record<ToolName, ReturnType<typeof buildToolSchema>> = buildAllSchemas();
+/** The full validation schema per generic tool (bounds + cross-field rules). */
+export const TOOL_SCHEMAS: Partial<Record<ToolName, ReturnType<typeof buildToolSchema>>> =
+  buildAllSchemas();
 
 /**
  * The permissive shape advertised to MCP clients: field names and types
@@ -217,6 +231,110 @@ export function toolInputShape(tool: ToolEntry): z.ZodRawShape {
     order_by: z.string().optional(),
     page: z.number().optional(),
     page_size: z.number().optional(),
+    region: z.string().optional(),
+    locale: z.string().optional(),
+  };
+}
+
+// --- Non-generic tools (auctions, character, guild, account, follow) ---
+// Their identity models do not fit the resource/id/search shape, so each
+// carries its own full schema here (bounds in zod, cross-field rules in
+// superRefine) plus a permissive advertised shape, mirroring the generic
+// two-layer split above. Selector enums derive from the catalog.
+
+function selectorEnum(tool: ToolName) {
+  const values = toolEntry(tool).resources.map((r) => r.resource) as [string, ...string[]];
+  return z.enum(values);
+}
+
+function withRegionLocale<T extends z.ZodRawShape>(shape: T) {
+  return z
+    .object({
+      ...shape,
+      region: z.string().optional(),
+      locale: z.string().optional(),
+    })
+    .superRefine((args, ctx) => {
+      validateRegionLocale(args, (path, message) => {
+        ctx.addIssue({ code: "custom", message, path: [path] });
+      });
+    });
+}
+
+export const AUCTIONS_SCHEMA = withRegionLocale({
+  resource: selectorEnum("wowf_auctions").optional(),
+  ruleset_id: z.number().int().min(1),
+  house_id: z.number().int().min(1).optional(),
+}).superRefine((args, ctx) => {
+  const resource = args.resource ?? "houses";
+  if (resource !== "houses" && args.house_id === undefined) {
+    ctx.addIssue({
+      code: "custom",
+      message: `\`house_id\` is required for resource "${resource}"`,
+      path: ["house_id"],
+    });
+  }
+});
+
+export const CHARACTER_SCHEMA = withRegionLocale({
+  name: z.string().trim().min(1),
+  surname: z.string().trim().min(1),
+  section: selectorEnum("wowf_character").optional(),
+});
+
+export const GUILD_SCHEMA = withRegionLocale({
+  slug: z.string().trim().min(1),
+  section: selectorEnum("wowf_guild").optional(),
+});
+
+export const ACCOUNT_SCHEMA = withRegionLocale({
+  section: selectorEnum("wowf_account").optional(),
+});
+
+export const FOLLOW_SCHEMA = withRegionLocale({
+  href: z.string().trim().min(1),
+});
+
+export function auctionsInputShape(): z.ZodRawShape {
+  return {
+    resource: selectorEnum("wowf_auctions").optional(),
+    ruleset_id: z.number().optional(),
+    house_id: z.number().optional(),
+    region: z.string().optional(),
+    locale: z.string().optional(),
+  };
+}
+
+export function characterInputShape(): z.ZodRawShape {
+  return {
+    name: z.string().optional(),
+    surname: z.string().optional(),
+    section: selectorEnum("wowf_character").optional(),
+    region: z.string().optional(),
+    locale: z.string().optional(),
+  };
+}
+
+export function guildInputShape(): z.ZodRawShape {
+  return {
+    slug: z.string().optional(),
+    section: selectorEnum("wowf_guild").optional(),
+    region: z.string().optional(),
+    locale: z.string().optional(),
+  };
+}
+
+export function accountInputShape(): z.ZodRawShape {
+  return {
+    section: selectorEnum("wowf_account").optional(),
+    region: z.string().optional(),
+    locale: z.string().optional(),
+  };
+}
+
+export function followInputShape(): z.ZodRawShape {
+  return {
+    href: z.string().optional(),
     region: z.string().optional(),
     locale: z.string().optional(),
   };

@@ -7,10 +7,12 @@
 // playable_class,playable_race,playable_specialization,power_type,
 // profession,quest,region,reputations,spell,talent,title,toy}.ts
 // (search paths via src/wow/search.ts), the Forever-typed delegates in
-// src/wow_forever/game_data.ts (same paths, optional-field types), and
-// src/wow_forever/ruleset.ts. The auctions, character, guild and
-// account sections of wow_forever/index.ts are out of scope this wave;
-// later waves extend this fixture with those areas.
+// src/wow_forever/game_data.ts (same paths, optional-field types),
+// src/wow_forever/ruleset.ts, and (wave 5) src/wow_forever/
+// {auction_house,guild,character,account}.ts plus the account
+// collections in src/wow/profile/account_profile.ts. Character and
+// guild templates carry the {slug} placeholder the catalog fills from
+// name+surname (character) or the normalized guild slug.
 
 export const REFERENCE_PATHS = {
   /** Game-data templates (static namespace), grouped by tool. */
@@ -125,6 +127,58 @@ export const REFERENCE_PATHS = {
     "/data/wow/ruleset/index",
     "/data/wow/region/{id}",
     "/data/wow/region/index",
+  ],
+  /** Auction houses per ruleset (dynamic namespace; trailing slash kept). */
+  auctions: [
+    "/data/wow/ruleset/{ruleset_id}/auctions/",
+    "/data/wow/ruleset/{ruleset_id}/auctions/{house_id}",
+    "/data/wow/ruleset/{ruleset_id}/auctions/{house_id}/commodities",
+  ],
+  /** Guild sections by name slug (profile namespace). */
+  guild: [
+    "/data/wow/guild/{slug}",
+    "/data/wow/guild/{slug}/roster",
+    "/data/wow/guild/{slug}/activity",
+    "/data/wow/guild/{slug}/achievements",
+  ],
+  /** Character sections by realmless slug (profile namespace). */
+  character: [
+    "/profile/wow/character/{slug}",
+    "/profile/wow/character/{slug}/status",
+    "/profile/wow/character/{slug}/achievements",
+    "/profile/wow/character/{slug}/achievements/statistics",
+    "/profile/wow/character/{slug}/appearance",
+    "/profile/wow/character/{slug}/collections",
+    "/profile/wow/character/{slug}/collections/mounts",
+    "/profile/wow/character/{slug}/collections/pets",
+    "/profile/wow/character/{slug}/collections/toys",
+    "/profile/wow/character/{slug}/collections/heirlooms",
+    "/profile/wow/character/{slug}/collections/transmogs",
+    "/profile/wow/character/{slug}/encounters",
+    "/profile/wow/character/{slug}/encounters/dungeons",
+    "/profile/wow/character/{slug}/encounters/raids",
+    "/profile/wow/character/{slug}/equipment",
+    "/profile/wow/character/{slug}/hunter-pets",
+    "/profile/wow/character/{slug}/character-media",
+    "/profile/wow/character/{slug}/mythic-keystone-profile",
+    "/profile/wow/character/{slug}/professions",
+    "/profile/wow/character/{slug}/pvp-summary",
+    "/profile/wow/character/{slug}/quests",
+    "/profile/wow/character/{slug}/quests/completed",
+    "/profile/wow/character/{slug}/reputations",
+    "/profile/wow/character/{slug}/specializations",
+    "/profile/wow/character/{slug}/statistics",
+    "/profile/wow/character/{slug}/titles",
+  ],
+  /** Account sections (profile namespace, user token). */
+  account: [
+    "/profile/user/wow",
+    "/profile/user/wow/collections",
+    "/profile/user/wow/collections/heirlooms",
+    "/profile/user/wow/collections/mounts",
+    "/profile/user/wow/collections/pets",
+    "/profile/user/wow/collections/toys",
+    "/profile/user/wow/collections/transmogs",
   ],
 } as const;
 
