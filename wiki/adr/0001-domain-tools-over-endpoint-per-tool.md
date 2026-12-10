@@ -4,7 +4,7 @@ type: ArchitectureDecisionRecord
 title: "0001 — Domain Tools Over One Tool Per Endpoint"
 tier: master
 generated: { by: "agent/pi", at: 2026-12-10T00:00:00Z }
-sources: [{ id: catalog, resource: ../../src/catalog.ts }, { id: design, resource: ../../../../openspec/changes/add-wowf-mcp/design.md }, { id: reference-basics, resource: ../../../../references/blizzard-api/docs/content/02-forever/01-basics.md }]
+sources: [{ id: catalog, resource: ../../src/catalog.ts }, { id: design, resource: ../../../../openspec/changes/archive/2026-12-10-add-wowf-mcp/design.md }, { id: reference-basics, resource: ../../../../references/blizzard-api/docs/content/02-forever/01-basics.md }]
 status: stable
 stale_after: 2027-12-10
 ---
@@ -30,8 +30,10 @@ tool → selector → path template, namespace, identity kind and auth; registra
 descriptions and the contract test all derive from that table. Payloads pass through verbatim —
 only arguments are modelled. The reference notes behind the endpoint list were checked 2026-12-01;
 the list was verified live on 2026-12-10 (EU, app token) — 119 OK, 8 DOC-404, 0 UNEXPECTED of
-134 probes — with the account sections skipped for lack of a user token and therefore not
-verified live.
+134 probes — with the account sections skipped for lack of a user token in that first run. A
+second, full run the same day with a user token supplied verified the account sections live as
+well: 126 OK, 8 DOC-404, 0 UNEXPECTED, 0 SKIP, with all seven `wowf_account` sections returning
+200 — verified live on 2026-12-10 (EU, user token).
 
 ## Alternatives Considered
 

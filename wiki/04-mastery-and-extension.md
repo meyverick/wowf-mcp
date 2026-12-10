@@ -66,7 +66,11 @@ The verdicts mean:
 
 **First live run (task 7.2, EU app-token scope — done):** on 2026-12-10, against the real
 Blizzard API in region EU with app credentials and no user token, the script ran 134 probes:
-119 OK, 8 DOC-404, 0 UNEXPECTED and 7 SKIP. All 26 character sections for a real character
+119 OK, 8 DOC-404, 0 UNEXPECTED and 7 SKIP. A second, full run the same day with a user token
+supplied reported 134 probes — 126 OK, 8 DOC-404, 0 UNEXPECTED and 0 SKIP: all seven
+`wowf_account` sections (summary, collections, heirlooms, mounts, pets, toys and transmogs)
+returned 200 — verified live on 2026-12-10 (EU, user token). The 8 DOC-404 rows were unchanged
+(seven empty-index detail probes, plus `hunter_pets` for a non-hunter). All 26 character sections for a real character
 returned 200 except `hunter_pets`, which returned 404 because that character is not a hunter
 (expected) — so character endpoints work for a real character, characters are reachable by name
 and surname with no realm, and hunter pets 404 for a non-hunter, all verified live on 2026-12-10
@@ -82,13 +86,13 @@ discovered from search/index results rather than fixed samples — verified live
 `static-1.60.1_70399-forever-eu`), alongside `dynamic-forever-{region}` and
 `profile-forever-{region}`. Same-day spot checks: item `19019` returned 200, while the fixed
 sample spell `133` and spell media `1` returned 404 (those sample ids are not served; the run's
-discovered spell and media ids returned 200). Still unverified after this run: the account
-section (7 SKIP — it needs a user token, and no user token was supplied; account behaviour
-remains per the reference notes (checked 2026-12-01); not verified live), the US, KR and TW
+discovered spell and media ids returned 200). Still unverified: the US, KR and TW
 regions (only EU was run), China, the level-10-after-logout and "Community Sites and Apps"
-privacy causes of character invisibility, media lag, and shared auction houses across rulesets
-(each per the reference notes (checked 2026-12-01); not verified live). Account endpoints and
-other regions remain a documented follow-up. To reproduce the EU app-token run: set
+privacy causes of character invisibility, media lag, shared auction houses across rulesets,
+localized names being `null` outside English, realm endpoints not being served, many items
+missing from Forever data, and the user-token expiry / `user_token_invalid` path against the
+real API (each per the reference notes (checked 2026-12-01); not verified live). Other regions
+remain a documented follow-up. To reproduce the EU app-token run: set
 `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`, optionally `BLIZZARD_REGION` (default `eu`)
 and `BLIZZARD_LOCALE`, set `WOWF_LIVE_CHARACTER` to `'name surname'` and `WOWF_LIVE_GUILD` to a
 guild slug for the profile sections (add `BLIZZARD_USER_TOKEN` to include the account section),
@@ -142,7 +146,7 @@ artifact. Versions follow `MAJOR.MINOR.PATCH`, and the version the server report
 | `validation` naming `id` or a search parameter | detail and search mixed, or an identity missing where a resource has no index | pass `id` *or* search parameters, and check the resource's mode in [02-guides-and-workflows](02-guides-and-workflows.md) |
 | `unauthorized` | client ID/secret rejected, or the app token rejected again after one refresh | check the pair identifies a valid Battle.net API client registered at develop.battle.net |
 | `user_token_missing` | account section called with no user token | set `BLIZZARD_USER_TOKEN` or pass `--user-token` |
-| `user_token_invalid` | user token rejected; user tokens expire after about a day | obtain a fresh one outside this server (Blizzard's OAuth authorization-code flow) and restart with it |
+| `user_token_invalid` | user token rejected; user tokens expire after about a day (the expiry rejection path itself is per the reference notes; not verified live against the real API) | obtain a fresh one outside this server (Blizzard's OAuth authorization-code flow — see [02-guides-and-workflows](02-guides-and-workflows.md)) and restart with it |
 | `not_found` on a character | below level 10, not logged out since creation, or hidden by the "Community Sites and Apps" privacy setting — per the reference notes (checked 2026-12-01); not verified live | read the hint; try again after a logout |
 | `not_found` on `hunter_pets` | the character is not a hunter — verified live on 2026-12-10 (EU, app token): for a real character who is not a hunter this section returned 404 | that section exists only for hunters |
 | `not_found` on character `media` | media lags the profile — per the reference notes (checked 2026-12-01); not verified live | retry later |

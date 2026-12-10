@@ -87,6 +87,13 @@ from "Blizzard did not answer". When that looks right, ask something only real d
 fails with an error naming what is missing — which is the program telling you exactly what it
 needs.
 
+Account access is optional and separate: the account tools additionally need a user token
+(`BLIZZARD_USER_TOKEN`), which the server never obtains for you. How to get one — Blizzard's
+OAuth authorization-code flow, which needs a registered redirect URI and produces a token that
+lasts roughly 24 hours — is explained step by step in
+[02-guides-and-workflows](02-guides-and-workflows.md) under "How to Get a User Token". The
+account endpoints themselves are verified live on 2026-12-10 (EU, user token).
+
 ## 5. Region and Locale Basics
 
 Every request goes to one region's API host and always carries a locale. The defaults are

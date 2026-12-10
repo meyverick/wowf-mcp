@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.1 - Unreleased
+
+### Changed
+- Documentation: account endpoints verified live (EU, 2026-12-10, user token); live run now
+  126 OK / 8 DOC-404 / 0 UNEXPECTED / 0 SKIP. In that full run — the same 134 probes as the
+  first app-token-only run recorded under 0.1.0, now with a user token supplied — all seven
+  `wowf_account` sections (summary, collections, heirlooms, mounts, pets, toys, transmogs)
+  returned 200. The 8 DOC-404 rows are unchanged (seven empty-index detail probes and
+  `hunter_pets` for a non-hunter). This supersedes the 0.1.0 entry's note that account
+  endpoints were untested live, which was true at 0.1.0. Still not verified live: the US, KR
+  and TW regions, China, the level-10-after-logout and Community Sites privacy causes of
+  character invisibility, media lag, shared auction houses across rulesets, localized names
+  being `null` outside English, realm endpoints not being served, many items missing from
+  Forever data, and the user-token expiry / `user_token_invalid` path against the real API.
+
 ## 0.1.0 - 2026-12-10
 
 ### Added

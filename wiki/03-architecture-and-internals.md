@@ -4,7 +4,7 @@ type: WikiPage
 title: "Architecture and Internals"
 tier: advanced
 generated: { by: "agent/pi", at: 2026-12-10T00:00:00Z }
-sources: [{ id: upstream, resource: ../src/upstream.ts }, { id: catalog, resource: ../src/catalog.ts }, { id: limiter, resource: ../src/limiter.ts }, { id: cache, resource: ../src/cache.ts }, { id: config, resource: ../src/config.ts }, { id: errors, resource: ../src/errors.ts }, { id: hints, resource: ../src/hints.ts }, { id: design, resource: ../../../openspec/changes/add-wowf-mcp/design.md }]
+sources: [{ id: upstream, resource: ../src/upstream.ts }, { id: catalog, resource: ../src/catalog.ts }, { id: limiter, resource: ../src/limiter.ts }, { id: cache, resource: ../src/cache.ts }, { id: config, resource: ../src/config.ts }, { id: errors, resource: ../src/errors.ts }, { id: hints, resource: ../src/hints.ts }, { id: design, resource: ../../../openspec/changes/archive/2026-12-10-add-wowf-mcp/design.md }]
 status: stable
 stale_after: 2027-12-10
 ---
@@ -85,7 +85,11 @@ one and retries that request once; a second 401 is an `unauthorized` error.
 The user token is a different credential entirely: read once from `BLIZZARD_USER_TOKEN` or
 `--user-token`, sent only on `/profile/user/` requests, and never obtained, refreshed, stored or
 cached by the server. A 401 or 403 on an account request is `user_token_invalid` with no retry: the
-server cannot renew a token it does not own the flow for.
+server cannot renew a token it does not own the flow for. That environment-supplied approach is
+verified live on 2026-12-10 (EU, user token): with a token obtained through the OAuth
+authorization-code flow (which requires a registered redirect URI; tokens last roughly 24
+hours), all seven account sections returned 200. The expiry / `user_token_invalid` rejection
+path itself has not been exercised against the real API — not verified live.
 
 ## Bounded Resources
 
@@ -139,8 +143,10 @@ were `DOC-404` / `empty-index`); characters from level 10 after a logout or hidd
 "Community Sites and Apps" privacy setting, character media lagging the profile by hours, and
 auction houses shared between rulesets with some houses empty — per the reference notes
 (checked 2026-12-01); not verified live. Hints are advisory text on the error, never control
-flow. The first live run (task 7.2, EU app-token scope, 2026-12-10) confirms the first group;
-the second group remains a documented follow-up for a run with a user token and other regions.
+flow. The first live run (task 7.2, EU app-token scope, 2026-12-10) confirms the first group,
+and the full run with a user token the same day (EU, user token) confirms the account sections
+behave as catalogued. The second group — and the user-token expiry rejection path — remains a
+documented follow-up for other regions.
 
 ## Telemetry and Secret Hygiene
 
@@ -163,4 +169,4 @@ for the client secret and the user token.
 | Units | token lifecycle and sharing, governor pacing and ceilings, cache hit/expiry/locale/account rules, error classification and hint table, slug building, config precedence and `cn` rejection |
 | Secret scan | every error text, result and telemetry line is checked for credential values |
 | Transport | the spawned server answers a real client over stdio: handshake with name `wowf`, exactly 20 tools, clean stdout, fail-fast without credentials |
-| Live (separate) | `bun run live` walks the real API and prints verdicts; it is not part of `bun test`. It ran on 2026-12-10 against EU with an app token (no user token): 119 OK, 8 DOC-404, 0 UNEXPECTED, 7 SKIP (account sections) of 134 probes — see [04-mastery-and-extension](04-mastery-and-extension.md) |
+| Live (separate) | `bun run live` walks the real API and prints verdicts; it is not part of `bun test`. It ran on 2026-12-10 against EU twice: first with an app token only (no user token) — 119 OK, 8 DOC-404, 0 UNEXPECTED, 7 SKIP (account sections) of 134 probes — then in full with a user token — 126 OK, 8 DOC-404, 0 UNEXPECTED, 0 SKIP, all seven account sections returning 200 — see [04-mastery-and-extension](04-mastery-and-extension.md) |

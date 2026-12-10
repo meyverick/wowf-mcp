@@ -44,7 +44,7 @@ are Blizzard's JSON verbatim, links and all.
 | `wowf_auctions` | `resource`: `houses`, `auctions`, `commodities` | `ruleset_id` is always required. `house_id` is also required for `auctions` and `commodities` — list `houses` first to find one. Auction houses, auctions and commodities answered 200 — verified live on 2026-12-10 (EU, app token). All rulesets currently share the same auction houses, and some houses are empty — per the reference notes (checked 2026-12-01); not verified live. |
 | `wowf_character` | `section`: `profile` (default), `status`, `achievements`, `achievement_statistics`, `appearance`, `collections`, `mounts`, `pets`, `toys`, `heirlooms`, `transmogs`, `encounters`, `dungeons`, `raids`, `equipment`, `hunter_pets`, `media`, `mythic_keystone`, `professions`, `pvp_summary`, `quests`, `completed_quests`, `reputations`, `specializations`, `statistics`, `titles` | `name` and `surname` are both required and are combined into a lowercase, realmless slug. There is no realm argument. |
 | `wowf_guild` | `section`: `profile` (default), `roster`, `activity`, `achievements` | `slug` is required — the guild name, normalised to lowercase with spaces as hyphens. There is no realm argument. |
-| `wowf_account` | `section`: `summary` (default), `collections`, `heirlooms`, `mounts`, `pets`, `toys`, `transmogs` | No identity parameters. Requires a configured user token (below); without one the call fails and makes no request. |
+| `wowf_account` | `section`: `summary` (default), `collections`, `heirlooms`, `mounts`, `pets`, `toys`, `transmogs` | No identity parameters. Requires a configured user token (below); without one the call fails and makes no request. All seven sections returned 200 — verified live on 2026-12-10 (EU, user token). |
 | `wowf_follow` | — (takes `href`) | Follows an `href` returned in an earlier result. Only `https` links on the effective region's Blizzard API host are accepted; anything else is refused before any request. |
 | `wowf_status` | — (no arguments) | Local only, makes no upstream request: server version, effective region and locale, pinned static version, and whether credentials and a user token are configured (booleans only, never values). |
 
@@ -97,17 +97,51 @@ listed whether or not a token is configured, but it only works with one: supply 
 `BLIZZARD_USER_TOKEN` or `--user-token` (the argument wins). The server sends that token only on
 account (`/profile/user/`) requests, never caches account responses, and never tries to obtain or
 refresh it. Without a token, a call returns `user_token_missing` and makes no upstream request.
-Account endpoints were not run in the first live verification (2026-12-10, EU, app token, no user
-token): their seven probes were `SKIP`, so account behaviour live remains per the reference
-notes (checked 2026-12-01); not verified live.
+Account endpoints are verified live on 2026-12-10 (EU, user token): in the full live run with a
+user token supplied (134 probes — 126 OK, 8 DOC-404, 0 UNEXPECTED, 0 SKIP), all seven
+`wowf_account` sections — summary, collections, heirlooms, mounts, pets, toys and transmogs —
+returned 200. The earlier app-token-only run the same day (119 OK, 7 SKIP) had skipped them for
+lack of a user token.
 
-User tokens last about a day. When one expires, account requests are rejected and the server
-reports `user_token_invalid`, telling you to supply a fresh token; it does not retry and cannot
-renew it for you. Where a token comes from is outside this server: obtaining one means running
-Blizzard's OAuth authorization-code flow yourself, as documented by Blizzard for Battle.net API
-clients (start from the developer portal at develop.battle.net) — this server deliberately has no
-login subcommand and stores no token. `wowf_status` reports only whether a user token is
-configured, never its value.
+User tokens last about a day (roughly 24 hours). When one expires, account requests are rejected
+and the server reports `user_token_invalid`, telling you to supply a fresh token; it does not
+retry and cannot renew it for you. That expiry rejection path has not been exercised against the
+real API — per the reference notes (checked 2026-12-01); not verified live. Where a token comes
+from is outside this server: obtaining one means running Blizzard's OAuth authorization-code
+flow yourself, as documented by Blizzard for Battle.net API clients (start from the developer
+portal at develop.battle.net) — this server deliberately has no login subcommand and stores no
+token. `wowf_status` reports only whether a user token is configured, never its value.
+
+### How to Get a User Token
+
+The server never obtains a user token for you, so you run Blizzard's OAuth authorization-code
+flow yourself, once per token (tokens last roughly 24 hours):
+
+1. Register a redirect URI on your Battle.net API client at
+   <https://develop.battle.net/access/clients> — for example `http://localhost:8787/callback`.
+   The flow requires a registered redirect URI, and the URI you use below must match it exactly.
+2. Open the authorization URL in a browser, replacing the placeholders with your client ID and
+   your percent-encoded redirect URI, and log in:
+
+   ```text
+   https://oauth.battle.net/authorize?response_type=code&client_id=<client-id>&redirect_uri=<percent-encoded-redirect-uri>&scope=openid%20wow.profile&state=<any-value>
+   ```
+
+3. After you log in, the browser redirects to your redirect URI. Copy the `code` value from the
+   redirected address bar — authorization codes are short-lived and single-use.
+4. Exchange the code for a user token, replacing the placeholders (never commit the real values):
+
+   ```sh
+   curl -u <client-id>:<client-secret> \
+     -d grant_type=authorization_code \
+     -d code=<authorization-code> \
+     --data-urlencode redirect_uri=<redirect-uri> \
+     https://oauth.battle.net/token
+   ```
+
+5. Take the `access_token` value from the response and supply it as `BLIZZARD_USER_TOKEN` (or
+   `--user-token`). Treat it like a password: anyone who has it can act as you against the
+   account endpoints until it expires (roughly 24 hours).
 
 ## Region and Locale per Call
 

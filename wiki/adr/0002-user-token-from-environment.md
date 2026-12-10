@@ -4,7 +4,7 @@ type: ArchitectureDecisionRecord
 title: "0002 — User Token Supplied Through the Environment"
 tier: master
 generated: { by: "agent/pi", at: 2026-12-10T00:00:00Z }
-sources: [{ id: config, resource: ../../src/config.ts }, { id: upstream, resource: ../../src/upstream.ts }, { id: design, resource: ../../../../openspec/changes/add-wowf-mcp/design.md }]
+sources: [{ id: config, resource: ../../src/config.ts }, { id: upstream, resource: ../../src/upstream.ts }, { id: design, resource: ../../../../openspec/changes/archive/2026-12-10-add-wowf-mcp/design.md }]
 status: stable
 stale_after: 2027-12-10
 ---
@@ -48,6 +48,16 @@ daily paste. If account access ever becomes the primary use case, this is the de
 **Refuse account endpoints entirely.** Rejected: the account summary and collections are part of
 the Forever surface this server exists to expose, and the environment-supplied token covers them
 with a small, well-understood cost.
+
+## Verification
+
+The environment-supplied token approach works end to end, verified live on 2026-12-10 (EU, user
+token): with a user token (scope `wow.profile`, lasting roughly 24 hours) obtained through
+Blizzard's OAuth authorization-code flow — which requires a registered redirect URI on the
+Battle.net API client — the full live run reported 126 OK, 8 DOC-404, 0 UNEXPECTED, 0 SKIP, and
+all seven account sections (summary, collections, heirlooms, mounts, pets, toys and transmogs)
+returned 200. Still not verified live: the user-token expiry / `user_token_invalid` rejection
+path against the real API.
 
 ## Consequences
 
