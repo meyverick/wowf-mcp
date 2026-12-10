@@ -35,20 +35,20 @@ are Blizzard's JSON verbatim, links and all.
 | `wowf_professions` | `resource`: `profession`, `skill_tier`, `recipe`, `profession_media`, `recipe_media` | `id` for one record; `skill_tier` also needs `sub_id` (the skill tier within its profession). Without `id`, `profession` returns its index; `skill_tier` and `recipe` have no index and need an identity. |
 | `wowf_classes` | `resource`: `class`, `class_media`, `race`, `specialization`, `specialization_media`, `power_type` | `id` for one record. Without `id`, `class`, `race`, `specialization` and `power_type` return their index. |
 | `wowf_talents` | `resource`: `talent`, `tree`, `tree_nodes` | `id` for one talent. For `tree`, pass `id` (talent tree) together with `sub_id` (playable specialization) for the detail, or neither for the tree index; `tree_nodes` takes the talent tree `id` alone. |
-| `wowf_collectibles` | `resource`: `mount`, `pet`, `pet_ability`, `pet_media`, `pet_ability_media`, `toy`, `heirloom`, `title` | `id` for one record. Without `id`, most resources return their index. Search works on `mount`. Heirloom and pet-ability indexes — per the reference notes (checked 2026-12-01); not yet verified live by this project. |
+| `wowf_collectibles` | `resource`: `mount`, `pet`, `pet_ability`, `pet_media`, `pet_ability_media`, `toy`, `heirloom`, `title` | `id` for one record. Without `id`, most resources return their index. Search works on `mount`. Heirloom and pet-ability indexes are empty — verified live on 2026-12-10 (EU, app token): their indexes answered 200 with no entries and their detail probes were `DOC-404` / `empty-index`. |
 | `wowf_achievements` | `resource`: `achievement`, `category`, `media` | `id` for one record. Without `id`, `achievement` and `category` return their index. |
 | `wowf_reputations` | `resource`: `faction`, `tiers` | The `id` is a string for both resources. Without `id` each returns its index. |
-| `wowf_journal` | `resource`: `expansion`, `instance`, `instance_media`, `encounter` | `id` for one record. Without `id` each resource returns its index, although the expansion, instance and encounter indexes — per the reference notes (checked 2026-12-01); not yet verified live by this project. Search works on `encounter`. |
+| `wowf_journal` | `resource`: `expansion`, `instance`, `instance_media`, `encounter` | `id` for one record. Without `id` each resource returns its index, although the expansion, instance, instance_media and encounter indexes are empty — verified live on 2026-12-10 (EU, app token): their indexes answered 200 with no entries and their detail probes were `DOC-404` / `empty-index`. Search works on `encounter`. |
 | `wowf_media` | `resource`: `search`, `guild_crest`, `crest_border`, `crest_emblem` | `search` performs a media search (no arguments returns the first page); `guild_crest` is an index only and takes no `id`; `crest_border` and `crest_emblem` take an `id`. |
 | `wowf_rulesets` | `resource`: `ruleset`, `region` | `id` for one ruleset or region record (dynamic namespace). Without `id` each returns its index. The `region` resource lists Blizzard region entries by numeric id — it is not the `region` argument that selects which API region to query. |
-| `wowf_auctions` | `resource`: `houses`, `auctions`, `commodities` | `ruleset_id` is always required. `house_id` is also required for `auctions` and `commodities` — list `houses` first to find one. All rulesets currently share the same auction houses, and some houses are empty — per the reference notes (checked 2026-12-01); not yet verified live by this project. |
+| `wowf_auctions` | `resource`: `houses`, `auctions`, `commodities` | `ruleset_id` is always required. `house_id` is also required for `auctions` and `commodities` — list `houses` first to find one. Auction houses, auctions and commodities answered 200 — verified live on 2026-12-10 (EU, app token). All rulesets currently share the same auction houses, and some houses are empty — per the reference notes (checked 2026-12-01); not verified live. |
 | `wowf_character` | `section`: `profile` (default), `status`, `achievements`, `achievement_statistics`, `appearance`, `collections`, `mounts`, `pets`, `toys`, `heirlooms`, `transmogs`, `encounters`, `dungeons`, `raids`, `equipment`, `hunter_pets`, `media`, `mythic_keystone`, `professions`, `pvp_summary`, `quests`, `completed_quests`, `reputations`, `specializations`, `statistics`, `titles` | `name` and `surname` are both required and are combined into a lowercase, realmless slug. There is no realm argument. |
 | `wowf_guild` | `section`: `profile` (default), `roster`, `activity`, `achievements` | `slug` is required — the guild name, normalised to lowercase with spaces as hyphens. There is no realm argument. |
 | `wowf_account` | `section`: `summary` (default), `collections`, `heirlooms`, `mounts`, `pets`, `toys`, `transmogs` | No identity parameters. Requires a configured user token (below); without one the call fails and makes no request. |
 | `wowf_follow` | — (takes `href`) | Follows an `href` returned in an earlier result. Only `https` links on the effective region's Blizzard API host are accepted; anything else is refused before any request. |
 | `wowf_status` | — (no arguments) | Local only, makes no upstream request: server version, effective region and locale, pinned static version, and whether credentials and a user token are configured (booleans only, never values). |
 
-Localized names may be `null` outside English — per the reference notes (checked 2026-12-01); not yet verified live by this project.
+Localized names may be `null` outside English — per the reference notes (checked 2026-12-01); not verified live.
 
 ## Searching
 
@@ -67,24 +67,28 @@ A useful rhythm: search for a name, take an `id` from a result, then call the sa
 
 **Characters** are realmless: pass a first `name` and a `surname`, and the server builds the
 lowercase `{name}-{surname}` slug itself (percent-encoded, so accented names work). There is no
-realm parameter to get wrong. Two visibility quirks shape most "not found" answers: characters
+realm parameter to get wrong — characters are reachable by name and surname with no realm;
+verified live on 2026-12-10 (EU, app token), when all 26 character sections for a real character
+returned 200 except `hunter_pets` (below). Two visibility
+quirks shape most "not found" answers: characters
 appear only from level 10 and after a logout, and are hidden when the player disabled "Community
-Sites and Apps" in Battle.net privacy settings — per the reference notes (checked 2026-12-01); not yet verified live by this project. The `hunter_pets` section exists only for hunters — per the
-reference notes (checked 2026-12-01); not yet verified live by this project. Character `media` can
-lag the profile by hours — per the reference notes (checked 2026-12-01); not yet verified live by
-this project.
+Sites and Apps" in Battle.net privacy settings — per the reference notes (checked 2026-12-01); not verified live. The `hunter_pets` section exists only for hunters — verified live on
+2026-12-10 (EU, app token): for a real character who is not a hunter it returned 404. Character `media` can
+lag the profile by hours — per the reference notes (checked 2026-12-01); not verified live.
 
 **Guilds** are looked up by name slug alone — lowercase, spaces as hyphens, no realm — and a 404
-hint says so. Guilds are looked up by slug alone, with no realm — per the reference notes
-(checked 2026-12-01); not yet verified live by this project.
+hint says so. Guilds are looked up by slug alone, with no realm — verified live on 2026-12-10
+(EU, app token): all four guild sections returned 200 for a real guild looked up by slug
+(lowercase, spaces to hyphens).
 
 **Auctions** start from rulesets, not realms: list rulesets with `wowf_rulesets`, then houses with
 `wowf_auctions` and `resource` `houses`, which needs only the `ruleset_id` (the houses path carries
 the trailing slash the API requires). Auction listings and commodities then need a `house_id` from
 that list. All rulesets currently share the same auction houses, and some houses are empty — per
-the reference notes (checked 2026-12-01); not yet verified live by this project. Realm-style
+the reference notes (checked 2026-12-01); not verified live. Realm-style
 endpoints are not served in WoW Forever, because lookups are realmless — per the reference notes
-(checked 2026-12-01); not yet verified live by this project.
+(checked 2026-12-01); not verified live (the 2026-12-10 run confirmed the lookups themselves:
+character by name and surname and guild by slug, each with no realm).
 
 ## Account Tools and the User Token
 
@@ -93,6 +97,9 @@ listed whether or not a token is configured, but it only works with one: supply 
 `BLIZZARD_USER_TOKEN` or `--user-token` (the argument wins). The server sends that token only on
 account (`/profile/user/`) requests, never caches account responses, and never tries to obtain or
 refresh it. Without a token, a call returns `user_token_missing` and makes no upstream request.
+Account endpoints were not run in the first live verification (2026-12-10, EU, app token, no user
+token): their seven probes were `SKIP`, so account behaviour live remains per the reference
+notes (checked 2026-12-01); not verified live.
 
 User tokens last about a day. When one expires, account requests are rejected and the server
 reports `user_token_invalid`, telling you to supply a fresh token; it does not retry and cannot
@@ -106,7 +113,7 @@ configured, never its value.
 
 `us`, `eu`, `kr` and `tw` are the supported regions; the default is `eu`. `cn` is rejected with an
 explanation that China needs its own API client — per the reference notes (checked 2026-12-01);
-not yet verified live by this project. Region and locale can be set for the whole server
+not verified live. Region and locale can be set for the whole server
 (`--region`/`BLIZZARD_REGION`, `--locale`/`BLIZZARD_LOCALE`) and overridden on a single call with
 the `region` and `locale` arguments, on every tool except `wowf_status`. When no locale is set,
 the region's main locale applies (`us` defaults to `en_US`, `eu` to `en_GB`, `kr` to `ko_KR`, `tw`
@@ -145,14 +152,15 @@ one. The codes:
 | `timeout` | no answer within 15 seconds | retry; check connectivity |
 | `network` | the connection failed before any response | check connectivity and the region host |
 
-On a 404 the hint is specific to the tool and selector: characters from level 10 after a logout or
-hidden by privacy settings, `hunter_pets` only for hunters, character media lagging the profile,
-guilds by slug alone — each per the reference notes (checked 2026-12-01); not yet verified live by
-this project. Indexes known to be empty or not served in Forever — the journal indexes and the
-heirloom and pet-ability indexes — also 404 with an "empty or not served" hint — per the reference
-notes (checked 2026-12-01); not yet verified live by this project. Many items are missing from
-Forever data, so a plain 404 on a record can simply mean the record is not in Forever — per the
-reference notes (checked 2026-12-01); not yet verified live by this project.
+On a 404 the hint is specific to the tool and selector: `hunter_pets` only for hunters and guilds
+by slug alone — verified live on 2026-12-10 (EU, app token); characters from level 10 after a
+logout or hidden by privacy settings, and character media lagging the profile — per the reference
+notes (checked 2026-12-01); not verified live. Indexes known empty in Forever — the journal
+indexes and the heirloom and pet-ability indexes — also 404 with an "empty or not served" hint:
+the emptiness of those indexes is verified live on 2026-12-10 (EU, app token) (their indexes
+answered 200 with no entries; their detail probes were `DOC-404` / `empty-index`). Many items are
+missing from Forever data, so a plain 404 on a record can simply mean the record is not in
+Forever — per the reference notes (checked 2026-12-01); not verified live.
 
 Retries stay out of your way: there is at most one retry per call, across all retry classes, so a
 failing call neither hangs nor multiplies.

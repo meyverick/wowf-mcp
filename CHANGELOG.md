@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Forever-specific 404 hints. Secrets never appear in results, errors, status output or telemetry.
 - Offline test suite (catalog contract, request-shape, auth, governor, cache, errors and a stdio
   smoke test spawning the real entrypoint) and a separate live smoke script (`bun run live`)
-  that walks every catalog endpoint and reports per-endpoint verdicts; the first live run against
-  Blizzard is still pending, so live-behaviour claims in the wiki are marked as coming from the
-  reference notes checked 2026-12-01 until that run confirms them.
+  that walks every catalog endpoint and reports per-endpoint verdicts; verified live on 2026-12-10
+  against the EU API with an app token (no user token): 134 probes — 119 OK, 8 DOC-404,
+  0 UNEXPECTED, 7 SKIP. Account endpoints were not tested live (7 SKIP, no user token) and
+  remain per the reference notes (checked 2026-12-01); not verified live, as do the other
+  regions (only EU was run).

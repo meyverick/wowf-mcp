@@ -33,8 +33,8 @@ six.
 ## The Live Smoke Script
 
 `bun run live` walks every catalog entry through the real catalog, spec-builder and upstream code
-path and prints a status table: one row per probe with its tool, resource, HTTP status and verdict,
-then a summary line. It refuses to run without `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`
+path and prints a status table: one row per probe with its tool, resource, HTTP status, verdict
+and `note` column, then a summary line (JSON rows also carry the request `path`). It refuses to run without `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`
 (exit 2, zero requests made); `BLIZZARD_USER_TOKEN` is optional and only enables the account
 section. `BLIZZARD_REGION`, `BLIZZARD_LOCALE` and the test-only `BLIZZARD_BASE_URL` /
 `BLIZZARD_OAUTH_URL` overrides work as they do for the server, so the script can also run against a
@@ -48,23 +48,51 @@ Two environment variables choose real subjects for the profile sections:
 | `WOWF_LIVE_GUILD` | a guild slug; every guild section is probed for it. Without it, guild sections are `SKIP`. |
 
 Sample ids for detail probes come from each resource's index when one exists, falling back to
-built-in samples. An optional `--json <file>` argument also writes the rows and summary as JSON.
+built-in samples. Every row's `note` names where its detail id came from: `discovered-id` (taken
+from the resource's own index/search or a parent record), `empty-index` (the source answered but
+yielded no id, so the detail probe used a fallback id against a known-empty index) or
+`fallback-id` (nothing discoverable, so a built-in sample id was used — a `DOC-404` there reads
+as a probe limit, not a proven gap, whereas a `DOC-404` on a `discovered-id` reads as a genuine
+gap). Index, search and `SKIP` rows carry the neutral `discovered-id` default. An optional `--json <file>` argument also writes the rows and summary as JSON.
 
 The verdicts mean:
 
 | Verdict | Meaning |
 | --- | --- |
 | `OK` | the endpoint answered 200 through the real pipeline |
-| `DOC-404` | the endpoint returned 404 *with* one of the documented Forever hints — expected for the known-empty indexes, hunter-pet and visibility cases. A hinted 404 is documented behaviour, not a pass on the hint's wording. |
+| `DOC-404` | the endpoint returned 404 *with* one of the documented Forever hints — expected for the known-empty indexes and the hunter-pet case. In the 2026-12-10 run there were eight: the seven detail probes whose indexes are empty (collectibles `pet_ability`, `pet_ability_media`, `heirloom`; journal `expansion`, `instance`, `instance_media`, `encounter` — all `empty-index`) and `hunter_pets` for a real character who is not a hunter. A hinted 404 is documented behaviour, not a pass on the hint's wording. |
 | `UNEXPECTED` | any other failure: a 404 with no hint, a 5xx after retry, an auth or network error. Any `UNEXPECTED` row makes the script exit 1. |
 | `SKIP` | the probe was not run: no character, guild or user token was supplied for that section. Skips do not fail the run, but a run full of skips proves little. |
 
-**Read this before trusting any live claim in this wiki:** the first live run (task 7.2 of the
-change that introduced this server) is still pending — it has not run against Blizzard yet. Until
-it does, claims about 404 causes, empty indexes, shared auction houses, region support and
-character visibility remain per the reference notes (checked 2026-12-01); not yet verified live by
-this project. When the run happens, its table goes on record here with the date it ran, and any
-path, namespace or hint it disproves gets fixed in the catalog or the hint table and re-run.
+**First live run (task 7.2, EU app-token scope — done):** on 2026-12-10, against the real
+Blizzard API in region EU with app credentials and no user token, the script ran 134 probes:
+119 OK, 8 DOC-404, 0 UNEXPECTED and 7 SKIP. All 26 character sections for a real character
+returned 200 except `hunter_pets`, which returned 404 because that character is not a hunter
+(expected) — so character endpoints work for a real character, characters are reachable by name
+and surname with no realm, and hunter pets 404 for a non-hunter, all verified live on 2026-12-10
+(EU, app token). All four guild sections returned 200 for a real guild looked up by slug alone
+(guild name lowercased, spaces to hyphens, no realm) — verified live on 2026-12-10 (EU, app
+token). The other seven DOC-404s are the empty indexes listed under `DOC-404` above (indexes
+answered 200 with no entries) — verified live on 2026-12-10 (EU, app token). Auction houses,
+auctions and commodities, rulesets, regions, and item, spell, creature, quest, profession,
+class, talent, achievement, reputation and media lookups returned 200, using detail ids
+discovered from search/index results rather than fixed samples — verified live on 2026-12-10
+(EU, app token). The unpinned static namespace worked: static data answered to
+`static-forever-{region}` requests (response self-links carried
+`static-1.60.1_70399-forever-eu`), alongside `dynamic-forever-{region}` and
+`profile-forever-{region}`. Same-day spot checks: item `19019` returned 200, while the fixed
+sample spell `133` and spell media `1` returned 404 (those sample ids are not served; the run's
+discovered spell and media ids returned 200). Still unverified after this run: the account
+section (7 SKIP — it needs a user token, and no user token was supplied; account behaviour
+remains per the reference notes (checked 2026-12-01); not verified live), the US, KR and TW
+regions (only EU was run), China, the level-10-after-logout and "Community Sites and Apps"
+privacy causes of character invisibility, media lag, and shared auction houses across rulesets
+(each per the reference notes (checked 2026-12-01); not verified live). Account endpoints and
+other regions remain a documented follow-up. To reproduce the EU app-token run: set
+`BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`, optionally `BLIZZARD_REGION` (default `eu`)
+and `BLIZZARD_LOCALE`, set `WOWF_LIVE_CHARACTER` to `'name surname'` and `WOWF_LIVE_GUILD` to a
+guild slug for the profile sections (add `BLIZZARD_USER_TOKEN` to include the account section),
+then run `bun run live`, adding `--json <file>` to also write the rows and summary as JSON.
 
 ## Adding an Endpoint
 
@@ -98,7 +126,8 @@ which uses the workflow's `id-token: write` permission to attest that this artif
 this commit by this workflow.
 
 Tags and publishing happen only when the maintainer asks for them, and the first release waits for
-the live run above to pass: a tag that predates a path fix would publish the bug with provenance
+the live run above to pass — for the EU app-token scope it did, on 2026-12-10 with zero
+UNEXPECTED rows — whereas a tag that predates a path fix would publish the bug with provenance
 attached. Never re-publish a tag — the integrity hash and the attestation both describe one
 artifact. Versions follow `MAJOR.MINOR.PATCH`, and the version the server reports is read from
 `package.json`, so the changelog, the tag and `wowf_status` all agree by construction.
@@ -114,11 +143,11 @@ artifact. Versions follow `MAJOR.MINOR.PATCH`, and the version the server report
 | `unauthorized` | client ID/secret rejected, or the app token rejected again after one refresh | check the pair identifies a valid Battle.net API client registered at develop.battle.net |
 | `user_token_missing` | account section called with no user token | set `BLIZZARD_USER_TOKEN` or pass `--user-token` |
 | `user_token_invalid` | user token rejected; user tokens expire after about a day | obtain a fresh one outside this server (Blizzard's OAuth authorization-code flow) and restart with it |
-| `not_found` on a character | below level 10, not logged out since creation, or hidden by the "Community Sites and Apps" privacy setting — per the reference notes (checked 2026-12-01); not yet verified live by this project | read the hint; try again after a logout |
-| `not_found` on `hunter_pets` | the character is not a hunter — per the reference notes (checked 2026-12-01); not yet verified live by this project | that section exists only for hunters |
-| `not_found` on character `media` | media lags the profile — per the reference notes (checked 2026-12-01); not yet verified live by this project | retry later |
-| `not_found` on a guild | guilds are looked up by slug alone, no realm — per the reference notes (checked 2026-12-01); not yet verified live by this project | pass the normalised guild name slug |
-| `not_found` on an index | the index is known empty or not served in Forever — per the reference notes (checked 2026-12-01); not yet verified live by this project | the hint says so; fetch records by `id` instead |
+| `not_found` on a character | below level 10, not logged out since creation, or hidden by the "Community Sites and Apps" privacy setting — per the reference notes (checked 2026-12-01); not verified live | read the hint; try again after a logout |
+| `not_found` on `hunter_pets` | the character is not a hunter — verified live on 2026-12-10 (EU, app token): for a real character who is not a hunter this section returned 404 | that section exists only for hunters |
+| `not_found` on character `media` | media lags the profile — per the reference notes (checked 2026-12-01); not verified live | retry later |
+| `not_found` on a guild | guilds are looked up by slug alone, no realm — verified live on 2026-12-10 (EU, app token): all four guild sections returned 200 for a real guild by slug | pass the normalised guild name slug |
+| `not_found` on an index detail | the index is empty — verified live on 2026-12-10 (EU, app token) for the heirloom, pet-ability and journal indexes (200 with no entries; detail probes `DOC-404` / `empty-index`) | the hint says so; there are no records to fetch |
 | `rate_limit` | Blizzard's limit hit; the `Retry-After` wait was over 10 seconds or repeated | wait the stated interval, then retry; the local governor already paces at 20/s |
 | `upstream` (5xx) | Blizzard server error twice in a row | retry later; not a request problem |
 | `timeout` / `network` | no answer in 15 seconds, or the connection failed | check connectivity and the region; retry |

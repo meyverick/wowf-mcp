@@ -28,12 +28,27 @@ Forever data. Work down the tiers and stop when your question is answered.
 
 ## Live Verification Status
 
-The first live run against Blizzard (task 7.2 of the change that introduced this server) is still
-pending. Until it passes, every claim in this wiki about live Blizzard behaviour — why a lookup
-returns 404, which indexes are empty, whether auction houses are shared between rulesets, which
-regions Blizzard serves, or when a character becomes visible — is labelled per the reference notes
-(checked 2026-12-01); not yet verified live by this project. The pending run and its verdicts are
-described in [04-mastery-and-extension](04-mastery-and-extension.md).
+The first live run (task 7.2 of the change that introduced this server, EU app-token scope) ran on
+2026-12-10 against the real Blizzard API in region EU with app credentials and no user token:
+134 probes — 119 OK, 8 DOC-404, 0 UNEXPECTED, 7 SKIP. Verified live on 2026-12-10 (EU, app
+token): character endpoints for a real character (all 26 sections returned 200 except
+`hunter_pets`, 404 for a character who is not a hunter), guild lookup by slug alone (all four
+sections returned 200 for a real guild), the empty heirloom, pet-ability and journal indexes,
+the unpinned static namespace, auction houses, auctions and commodities, and characters
+reachable by name and surname with no realm. Still unverified: the account section (7 SKIP;
+needs a user token — per the reference notes (checked 2026-12-01); not verified live), the US,
+KR and TW regions (only EU was run), China, the level-10-after-logout and privacy-setting
+causes of character invisibility, media lag, and shared auction houses across rulesets (each
+per the reference notes (checked 2026-12-01); not verified live). Task 7.2 is done for the EU
+app-token scope; account endpoints and other regions remain a documented follow-up. To
+reproduce: set `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` (optionally `BLIZZARD_REGION`,
+`BLIZZARD_LOCALE`, `WOWF_LIVE_CHARACTER` as `'name surname'`, `WOWF_LIVE_GUILD` as a slug, and
+`BLIZZARD_USER_TOKEN` for the account section), run `bun run live`, and add `--json <file>` to
+write the rows and summary as JSON. Rows carry tool, resource, status, verdict and `note`
+(`discovered-id` | `empty-index` | `fallback-id`; JSON rows also carry `path`). `DOC-404` means
+a hinted 404 that is documented behaviour — in this run, the empty-index details and
+`hunter_pets` for a non-hunter. The run, its columns and its verdicts are described in
+[04-mastery-and-extension](04-mastery-and-extension.md).
 
 ## The One Thing to Remember
 

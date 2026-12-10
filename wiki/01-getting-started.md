@@ -21,7 +21,7 @@ password: anyone who has it can spend your API allowance, and the server never p
 Registering in the right place matters for one region in particular: Blizzard serves `us`, `eu`,
 `kr` and `tw` for this API, while `cn` needs an API client registered in China, so this server
 rejects `cn` rather than failing mysteriously later — per the reference notes (checked
-2026-12-01); not yet verified live by this project.
+2026-12-01); not verified live.
 
 ## 2. Install the Program
 
@@ -96,7 +96,8 @@ Every request goes to one region's API host and always carries a locale. The def
 on every tool except the local `wowf_status`. The accepted locales are `en_US`, `es_MX`, `pt_BR`,
 `de_DE`, `en_GB`, `es_ES`, `fr_FR`, `it_IT`, `ru_RU`, `ko_KR`, `zh_TW` and `zh_CN`; an unknown
 locale is rejected before any request is sent. `cn` is rejected the same way, with the explanation
-that China needs its own API client.
+that China needs its own API client — per the reference notes (checked 2026-12-01); not
+verified live.
 
 One naming trap is worth knowing early: `wowf_rulesets` has a `ruleset` and a `region` resource —
 Blizzard region *entries* by numeric id — which is unrelated to the `region` argument that selects

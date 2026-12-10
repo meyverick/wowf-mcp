@@ -68,7 +68,11 @@ Classic namespaces are never used. When a static version is pinned (`--static-ve
 `BLIZZARD_STATIC_VERSION`, e.g. `1.60.1_70399`), game-data requests use
 `static-{version}-forever-{region}` instead; dynamic and profile namespaces are unaffected by the
 pin. `wowf_follow` is the one exception to catalog routing: it reuses the namespace carried in the
-href's own query, after the host allowlist passes.
+href's own query, after the host allowlist passes. The first live run confirms the unpinned
+static namespace works — verified live on 2026-12-10 (EU, app token): static data answered to
+`static-forever-{region}` requests (response self-links carried
+`static-1.60.1_70399-forever-eu`), and `dynamic-forever-{region}` and `profile-forever-{region}`
+also answered.
 
 ## Tokens
 
@@ -98,9 +102,9 @@ before the send it pays for — a queued caller cannot accumulate burst allowanc
 the capacity-1 bucket means sends are never closer than the 50 ms refill interval. The cache key is
 `GET|region|namespace|locale|path?sortedQuery` with the query sorted and percent-encoded, so two
 locales are two entries and logically equal requests always meet. Character and guild visibility
-changes only on logout and — per the reference notes (checked 2026-12-01); not yet verified live by
-this project — may lag further; the 60-second cache is a single constant, not a per-tool setting,
-so it can be revisited once live behaviour is confirmed.
+changes only on logout and — per the reference notes (checked 2026-12-01); not verified live —
+may lag further; the 60-second cache is a single constant, not a per-tool setting,
+so it can be revisited once the remaining live behaviour is confirmed.
 
 ## Retry Policy
 
@@ -127,12 +131,16 @@ layer's message might embed a URL or credential.
 
 Only 404s carry a `hint`, chosen by a small table keyed `tool:selector` (most specific rule wins:
 hunter pets and character media before the generic character text). The hint contents describe
-Forever behaviour from the reference client's notes — characters from level 10 after a logout or
-hidden by the "Community Sites and Apps" privacy setting, `hunter_pets` only for hunters, character
-media lagging the profile by hours, guilds by slug alone, auction houses shared between rulesets
-with some houses empty, and indexes known empty or not served in Forever — each per the reference
-notes (checked 2026-12-01); not yet verified live by this project. Hints are advisory text on the
-error, never control flow, and the pending live run (task 7.2) is what confirms or corrects them.
+Forever behaviour: `hunter_pets` only for hunters, guilds by slug alone, and the journal,
+heirloom and pet-ability indexes empty — verified live on 2026-12-10 (EU, app token) (the hunter
+section 404'd for a real character who is not a hunter, all four guild sections answered 200 by
+slug for a real guild, and those indexes answered 200 with no entries while their detail probes
+were `DOC-404` / `empty-index`); characters from level 10 after a logout or hidden by the
+"Community Sites and Apps" privacy setting, character media lagging the profile by hours, and
+auction houses shared between rulesets with some houses empty — per the reference notes
+(checked 2026-12-01); not verified live. Hints are advisory text on the error, never control
+flow. The first live run (task 7.2, EU app-token scope, 2026-12-10) confirms the first group;
+the second group remains a documented follow-up for a run with a user token and other regions.
 
 ## Telemetry and Secret Hygiene
 
@@ -155,4 +163,4 @@ for the client secret and the user token.
 | Units | token lifecycle and sharing, governor pacing and ceilings, cache hit/expiry/locale/account rules, error classification and hint table, slug building, config precedence and `cn` rejection |
 | Secret scan | every error text, result and telemetry line is checked for credential values |
 | Transport | the spawned server answers a real client over stdio: handshake with name `wowf`, exactly 20 tools, clean stdout, fail-fast without credentials |
-| Live (separate) | `bun run live` walks the real API and prints verdicts; it is not part of `bun test` and has not run yet — see [04-mastery-and-extension](04-mastery-and-extension.md) |
+| Live (separate) | `bun run live` walks the real API and prints verdicts; it is not part of `bun test`. It ran on 2026-12-10 against EU with an app token (no user token): 119 OK, 8 DOC-404, 0 UNEXPECTED, 7 SKIP (account sections) of 134 probes — see [04-mastery-and-extension](04-mastery-and-extension.md) |

@@ -29,7 +29,9 @@ utilities. Every endpoint is one entry in a single data table (`src/catalog.ts`)
 tool → selector → path template, namespace, identity kind and auth; registration, zod schemas,
 descriptions and the contract test all derive from that table. Payloads pass through verbatim —
 only arguments are modelled. The reference notes behind the endpoint list were checked 2026-12-01;
-not yet verified live by this project.
+the list was verified live on 2026-12-10 (EU, app token) — 119 OK, 8 DOC-404, 0 UNEXPECTED of
+134 probes — with the account sections skipped for lack of a user token and therefore not
+verified live.
 
 ## Alternatives Considered
 
