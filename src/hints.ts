@@ -45,7 +45,10 @@ export function hintFor(hintKey: string | undefined, status: number): string | u
   if (status !== 404) return undefined;
 
   const separator = hintKey?.indexOf(":") ?? -1;
-  const tool = separator >= 0 ? hintKey?.slice(0, separator) : undefined;
+  const rawTool = separator >= 0 ? hintKey?.slice(0, separator) : undefined;
+  // Tool names carry the wowf_ prefix ('wowf_character:profile'); the
+  // hint tables below are keyed by the bare tool name.
+  const tool = rawTool?.startsWith("wowf_") ? rawTool.slice("wowf_".length) : rawTool;
   const selector = separator >= 0 ? hintKey?.slice(separator + 1) : undefined;
 
   if (selector === "hunter_pets") return HUNTER_PETS_HINT;

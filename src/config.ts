@@ -47,6 +47,8 @@ export interface Config {
   region: Region;
   /** Always resolved: an explicit locale, otherwise the region default. */
   locale: Locale;
+  /** True when the locale came from --locale or BLIZZARD_LOCALE, not the region default. */
+  localeExplicit: boolean;
   staticVersion?: string;
   /** Test-only override (--base-url / BLIZZARD_BASE_URL); absent = per-region host. */
   baseUrlOverride?: string;
@@ -257,8 +259,8 @@ export function resolveConfig(
   }
   const resolvedRegion = region as Region;
 
-  const localeValue =
-    pick(values.locale, env.BLIZZARD_LOCALE) ?? DEFAULT_LOCALE_BY_REGION[resolvedRegion];
+  const explicitLocale = pick(values.locale, env.BLIZZARD_LOCALE);
+  const localeValue = explicitLocale ?? DEFAULT_LOCALE_BY_REGION[resolvedRegion];
   if (!(LOCALES as readonly string[]).includes(localeValue)) {
     return fail(
       "invalid_locale",
@@ -309,6 +311,7 @@ export function resolveConfig(
       userToken: pick(values["user-token"], env.BLIZZARD_USER_TOKEN),
       region: resolvedRegion,
       locale: resolvedLocale,
+      localeExplicit: explicitLocale !== undefined,
       staticVersion: pick(values["static-version"], env.BLIZZARD_STATIC_VERSION),
       baseUrlOverride: baseUrl === undefined ? undefined : trimTrailingSlashes(baseUrl),
       oauthUrlOverride: oauthUrl === undefined ? undefined : trimTrailingSlashes(oauthUrl),

@@ -15,6 +15,7 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     clientSecret: SECRET,
     region: "eu",
     locale: "en_GB",
+    localeExplicit: false,
     ...overrides,
   };
 }

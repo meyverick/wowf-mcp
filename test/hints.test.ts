@@ -79,6 +79,17 @@ describe("hintFor 404 hints", () => {
     expect(hint).toContain("missing from Forever data");
   });
 
+  test("wowf_-prefixed tool keys resolve through the same tables", () => {
+    expect(hintFor("wowf_journal:expansion", 404)).toContain("empty or not served");
+    expect(hintFor("wowf_collectibles:heirloom", 404)).toContain("empty or not served");
+    const media = hintFor("wowf_character:media", 404) ?? "";
+    expect(media).toContain("lag");
+    expect(media).not.toContain("level 10");
+    expect(hintFor("wowf_character:hunter_pets", 404)).toContain("hunter");
+    expect(hintFor("wowf_guild:roster", 404)).toContain("slug");
+    expect(hintFor("wowf_auctions:houses", 404)).toContain("share the same auction houses");
+  });
+
   test("a missing hint key still gets the generic 404 hint", () => {
     const hint = hintFor(undefined, 404) ?? "";
     expect(hint.length).toBeGreaterThan(0);

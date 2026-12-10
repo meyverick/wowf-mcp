@@ -39,6 +39,7 @@ describe("defaults and successful resolution", () => {
     expect(config.clientSecret).toBe("test-secret-value");
     expect(config.region).toBe("eu");
     expect(config.locale).toBe("en_GB");
+    expect(config.localeExplicit).toBe(false);
     expect(config.userToken).toBeUndefined();
     expect(config.staticVersion).toBeUndefined();
     expect(config.baseUrlOverride).toBeUndefined();
@@ -73,6 +74,20 @@ describe("defaults and successful resolution", () => {
     expect(config.region).toBe("us");
     expect(config.locale).toBe("fr_FR");
     expect(config.clientId).toBe("env-client-id");
+  });
+
+  test("localeExplicit records whether the locale was given explicitly", () => {
+    expect(expectConfig(resolveConfig([], { ...ENV_CREDS })).localeExplicit).toBe(false);
+    expect(
+      expectConfig(resolveConfig([], { ...ENV_CREDS, BLIZZARD_LOCALE: "fr_FR" })).localeExplicit,
+    ).toBe(true);
+    expect(
+      expectConfig(resolveConfig(["--locale", "de_DE"], { ...ENV_CREDS })).localeExplicit,
+    ).toBe(true);
+    // A blank locale counts as not given.
+    expect(expectConfig(resolveConfig(["--locale", "  "], { ...ENV_CREDS })).localeExplicit).toBe(
+      false,
+    );
   });
 
   test("resolution does not mutate argv or env", () => {

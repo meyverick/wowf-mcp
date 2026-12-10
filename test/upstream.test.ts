@@ -21,6 +21,7 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     userToken: USER_TOKEN,
     region: "eu",
     locale: "en_GB",
+    localeExplicit: false,
     ...overrides,
   };
 }
@@ -205,6 +206,22 @@ describe("routing: host, query, namespace, pin", () => {
     const h = new Harness(makeConfig());
     await h.upstream().request({ ...ITEM_SPEC, locale: "fr_FR" });
     expect(new URL(h.apiCalls[0]?.url ?? "").searchParams.get("locale")).toBe("fr_FR");
+  });
+
+  test("with no explicit locale, a per-call region switch takes that region's main locale", async () => {
+    const h = new Harness(makeConfig()); // eu server, localeExplicit false
+    await h.upstream().request({ ...ITEM_SPEC, region: "kr" });
+    const url = new URL(h.apiCalls[0]?.url ?? "");
+    expect(url.host).toBe("kr.api.blizzard.com");
+    expect(url.searchParams.get("locale")).toBe("ko_KR");
+  });
+
+  test("an explicitly configured locale is kept across a per-call region switch", async () => {
+    const h = new Harness(makeConfig({ locale: "en_US", localeExplicit: true }));
+    await h.upstream().request({ ...ITEM_SPEC, region: "kr" });
+    const url = new URL(h.apiCalls[0]?.url ?? "");
+    expect(url.host).toBe("kr.api.blizzard.com");
+    expect(url.searchParams.get("locale")).toBe("en_US");
   });
 
   test("a blank per-call region falls back to the configured region", async () => {

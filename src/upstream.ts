@@ -62,9 +62,35 @@ export interface UpstreamDeps {
 }
 
 /** MCP-shaped text result: verbatim JSON on success, error JSON on failure. */
-export interface TextResult {
+export type TextResult = {
   content: Array<{ type: "text"; text: string }>;
   isError?: boolean;
+};
+
+/**
+ * The locale a request actually uses: an explicit per-call locale wins;
+ * otherwise a configured locale that was set explicitly (--locale /
+ * BLIZZARD_LOCALE) is kept for every region; otherwise the effective
+ * region's main locale applies. The tool layer uses this for search
+ * filters such as `name.{locale}` so they match the request locale.
+ */
+export function effectiveLocale(
+  config: Pick<Config, "region" | "locale" | "localeExplicit">,
+  region?: Region,
+  locale?: string,
+): Locale {
+  const raw = locale?.trim();
+  if (raw !== undefined && raw.length > 0) {
+    if (!(LOCALES as readonly string[]).includes(raw)) {
+      throw new WowfError(
+        "validation",
+        `Unknown locale "${raw}": supported locales are ${LOCALES.join(", ")}`,
+      );
+    }
+    return raw as Locale;
+  }
+  if (config.localeExplicit) return config.locale;
+  return DEFAULT_LOCALE_BY_REGION[region ?? config.region];
 }
 
 export class Upstream {
@@ -305,23 +331,7 @@ export class Upstream {
   }
 
   private resolveLocale(spec: RequestSpec, region: Region): Locale {
-    const raw = spec.locale?.trim();
-    // A per-call locale wins. Without one, a per-call region switch takes
-    // that region's main locale; same-region calls keep the configured
-    // locale (which resolveConfig already defaulted per region).
-    const locale =
-      raw !== undefined && raw.length > 0
-        ? raw
-        : region === this.config.region
-          ? this.config.locale
-          : DEFAULT_LOCALE_BY_REGION[region];
-    if (!(LOCALES as readonly string[]).includes(locale)) {
-      throw new WowfError(
-        "validation",
-        `Unknown locale "${locale}": supported locales are ${LOCALES.join(", ")}`,
-      );
-    }
-    return locale as Locale;
+    return effectiveLocale(this.config, region, spec.locale);
   }
 
   private namespaceHeader(kind: NamespaceKind, region: Region): string {
@@ -392,7 +402,10 @@ export function toTextResult(body: unknown): TextResult {
 }
 
 /** Runs one request and wraps the outcome as an MCP text result. */
-export async function requestToResult(upstream: Upstream, spec: RequestSpec): Promise<TextResult> {
+export async function requestToResult(
+  upstream: Pick<Upstream, "request">,
+  spec: RequestSpec,
+): Promise<TextResult> {
   try {
     return toTextResult(await upstream.request(spec));
   } catch (error) {

@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { TOOL_NAMES } from "../src/catalog.ts";
 import { VERSION } from "../src/version.ts";
 import { openSession, scrubbedEnv } from "./harness.ts";
 
@@ -36,7 +37,7 @@ describe("stdio smoke", () => {
       expect(init.result.serverInfo.version).toBe(VERSION);
 
       const list = (await session.request("tools/list", {})) as unknown as ToolsListReply;
-      expect(list.result.tools).toEqual([]);
+      expect(list.result.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
 
       const lines = session
         .stdout()
